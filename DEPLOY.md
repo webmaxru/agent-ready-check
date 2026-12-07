@@ -1,8 +1,17 @@
-# Deploying Agent-Ready Check
+# Deploying Is AI-Native
 
 The production target is **Azure Static Web Apps** with the API as **Azure Functions**, set up once and then deployed by GitHub Actions on every push to `main`. The one-time setup, click by click, is in [docs/PUBLISHING.md](docs/PUBLISHING.md). This page explains the architecture, the decisions and the costs.
 
 Other ways to run it (Node, Docker, a Cloudflare-style Worker) are at the end.
+
+## Live deployment
+
+Deployed on 18 November 2026 to `rg-agent-ready-check` in West Europe. The live resources keep the names they were created with before the project was renamed to Is AI-Native (resource group `rg-agent-ready-check`, Static Web App `agent-ready-check`, runner `agent-ready-check-runner`, Entra app `agent-ready-check-github`); new deployments default to `is-ai-native`. To re-run setup against the live deployment, pass `--resource-group rg-agent-ready-check --name agent-ready-check` (PowerShell: `-ResourceGroup rg-agent-ready-check -Name agent-ready-check`).
+
+- Site: https://isainative.dev, with the alias https://www.isainative.dev. The default host name https://kind-pond-004d16e03.8.azurestaticapps.net still works.
+- GitHub Actions deploys the site, API and browser runner on pushes to `main`, using OIDC.
+- Live verification covered browser-enabled scans, Blob Storage report persistence and shareable report pages.
+- Custom domains: on 19 November 2026 the apex and `www` moved here from the repository scanner, which now serves **https://repo.isainative.dev**. The apex uses TXT validation; `www` uses CNAME validation. Both are DNS-only Cloudflare CNAMEs to the default host name. `PUBLIC_BASE_URL` and runtime `BASE_URL` are `https://isainative.dev`. See the [domain migration record](docs/PUBLISHING.md#domain-migration-isainativedev-and-repoisainativedev).
 
 ## Architecture on Azure
 
@@ -10,7 +19,7 @@ Other ways to run it (Node, Docker, a Cloudflare-style Worker) are at the end.
 visitor / agent
       |
       v
-Azure Static Web Apps (Free plan, global edge, free TLS certificate, custom domain agent.isainative.dev)
+Azure Static Web Apps (Free plan, global edge, free TLS certificates, custom domains isainative.dev and www.isainative.dev)
   |-- /assets/*  -> static files (CSS, JS, pixel font, favicon) from the Static Web Apps CDN
   |-- /api/*     -> managed Azure Function "site" (Node 22)
   `-- every other path -> rewritten to /api/__site -> the same function
@@ -39,7 +48,7 @@ Azure Static Web Apps (Free plan, global edge, free TLS certificate, custom doma
 
 Sources: [Static Web Apps plans](https://learn.microsoft.com/en-us/azure/static-web-apps/plans) and [pricing](https://azure.microsoft.com/en-us/pricing/details/app-service/static/), read 5 November 2026.
 
-Free is enough: the API runs as **managed functions**, which every plan includes, and one custom domain is needed. Standard would only be needed for a linked Function App (bring your own functions), managed identity in the API, private endpoints or the SLA. The plan is one parameter (`swaSku`, or the `-Sku` / `--sku` flag, or the Deploy infra workflow input) if that changes.
+Free is enough: the API runs as **managed functions**, which every plan includes, and the two custom domains in use (the apex and `www`) are the Free plan's limit. Standard would only be needed for a linked Function App (bring your own functions), managed identity in the API, private endpoints or the SLA. The plan is one parameter (`swaSku`, or the `-Sku` / `--sku` flag, or the Deploy infra workflow input) if that changes.
 
 Managed-function limits that shape the design ([API overview](https://learn.microsoft.com/en-us/azure/static-web-apps/apis-overview), [Functions in Static Web Apps](https://learn.microsoft.com/en-us/azure/static-web-apps/apis-functions), read 5 Nov 2026): HTTP triggers only, the `/api` prefix is fixed, and **each API request may last at most 45 seconds**. The function therefore gives each scan a 30-second network budget (`SCAN_TIMEOUT_MS`) and the browser runner the same, so a scan answers before the limit.
 
@@ -70,7 +79,7 @@ The runner is **optional** (`--no-browser-runner` / `-NoBrowserRunner`). Without
 
 The image is built by GitHub Actions and pushed to GitHub Container Registry (free for public images), so no Azure Container Registry is needed (the v0.1.0 kit paid about 5 USD a month for one). The Container App pulls it anonymously, which needs the package to be public (one click, see PUBLISHING.md).
 
-Cold start: when the runner has scaled to zero, the first browser scan waits for a replica to start and pull the image. If that pushes the scan past the 45-second API limit, the report shows the browser checks as failed with the runner's error and a second scan a minute later succeeds. Setting `minReplicas` to 1 removes the cold start at idle rates (see the table). This is a known trade-off, not measured on Azure yet.
+Cold start: when the runner has scaled to zero, the first browser scan waits for a replica to start and pull the image. A cold start can exceed the runner request budget or the 45-second API limit; retry the scan once the runner is warm. On 18 November 2026, a live cold-runner scan returned a browser timeout, while the immediate warm-runner retry completed successfully in about 8.6 seconds and saved a shareable report. Setting `minReplicas` to 1 removes scale-to-zero cold starts at idle rates (see the table).
 
 ## Monthly cost
 
@@ -90,27 +99,37 @@ For comparison: Standard plan +9 USD/month; Functions Premium EP1 for browser ch
 
 ## What `infra/deploy.sh` / `infra/deploy.ps1` do
 
-Run once from Azure Cloud Shell (nothing to install). Both scripts take the same options:
+Run once from Azure Cloud Shell (Azure CLI is already installed). Both scripts take the same options:
+
+For GitHub OIDC setup, sign in with `gh auth login` first, or supply `--oidc-subject` / `-OidcSubject` explicitly. The scripts read the repository's OIDC settings instead of assuming the legacy name-only subject. GitHub now uses immutable owner/repository IDs for newly created, renamed or transferred repositories; see [Microsoft's migration guidance](https://learn.microsoft.com/en-us/entra/workload-id/workload-identities-github-immutable-subjects). For this repository, the production subject is `repo:webmaxru@1560278/agent-ready-check@1443925145:environment:production`. Re-running setup updates the existing named credential when its subject has changed.
 
 | bash | PowerShell | Default | Meaning |
 |---|---|---|---|
 | `--github-repo OWNER/REPO` | `-GitHubRepo` | (required) | the repository whose workflows may deploy |
-| `--custom-domain HOST` | `-CustomDomain` | | bind it once its CNAME is live (checked first) |
-| `--resource-group` | `-ResourceGroup` | `rg-agent-ready-check` | |
+| `--oidc-subject SUBJECT` | `-OidcSubject` | discovered with `gh` | exact subject for the production workflow; useful in Cloud Shell without a GitHub CLI login |
+| `--custom-domain HOST` | `-CustomDomain` | | bind a subdomain after CNAME setup, or reuse a Ready TXT-validated domain |
+| `--domain-validation-method METHOD` | `-DomainValidationMethod` | `cname-delegation` | use `dns-txt-token` for a prevalidated apex domain |
+| `--resource-group` | `-ResourceGroup` | `rg-is-ai-native` | |
 | `--location` | `-Location` | `westeurope` | storage and runner region |
 | `--swa-location` | `-SwaLocation` | `westeurope` | Static Web App region |
-| `--name` | `-Name` | `agent-ready-check` | name prefix |
+| `--name` | `-Name` | `is-ai-native` | name prefix |
 | `--sku Free\|Standard` | `-Sku` | `Free` | Static Web Apps plan |
 | `--subscription` | `-Subscription` | current | |
-| `--runner-image` | `-RunnerImage` | `ghcr.io/<owner>/agent-ready-check-runner:latest` | a placeholder until the image exists |
+| `--runner-image` | `-RunnerImage` | `ghcr.io/<owner>/is-ai-native-runner:latest` | a placeholder until the image exists |
 | `--no-browser-runner` | `-NoBrowserRunner` | | skip the runner |
 | `--skip-oidc` | `-SkipOidc` | | skip the Entra app and federated credential |
 | `--set-github-variables` | `-SetGitHubVariables` | | write the variables with `gh` |
 | `-y` | `-Yes` | | no prompt |
 
-Steps: register the resource providers, create the resource group, create the Entra app registration `agent-ready-check-github` with a federated credential for `repo:OWNER/REPO:environment:production` and Contributor on the resource group, deploy `infra/main.bicep`, check the CNAME and bind the custom domain if it is live, then print the DNS record and the GitHub variables. Safe to re-run. No secret is printed or written.
+Steps: resolve the GitHub OIDC subject, register the resource providers, create the resource group, create the Entra app registration `<name>-github` (default `is-ai-native-github`) with a federated credential for the repository's `production` environment and Contributor on the resource group, deploy `infra/main.bicep`, check the CNAME and bind the custom domain if it is live, then print the DNS record and the GitHub variables. Safe to re-run. No secret is printed or written.
 
-Checked offline on 5 November 2026: Bicep CLI 0.48.1 builds `main.bicep` with 0 warnings; `deploy.sh` passes `bash -n` and shellcheck; `deploy.ps1` parses in PowerShell 7.6.9 and is ASCII-only; both scripts ran end to end against a stand-in `az`. Not yet run against Azure.
+For an apex, first complete TXT ownership validation and DNS cutover using the publishing guide. For the live deployment, pass `--resource-group rg-agent-ready-check --name agent-ready-check --custom-domain isainative.dev --domain-validation-method dns-txt-token` (PowerShell: `-ResourceGroup rg-agent-ready-check -Name agent-ready-check -CustomDomain isainative.dev -DomainValidationMethod dns-txt-token`). The scripts require the Azure hostname binding to be `Ready` before deploying in this mode and preserve the custom origin in the initial deployment. Cloudflare flattens apex CNAMEs, so a literal CNAME lookup is not a valid readiness check for the apex.
+
+The scripts bind only the main custom domain. The **Deploy infra** workflow also binds the `www.isainative.dev` alias (input `alias_domain`, Bicep parameter `aliasDomain`) with CNAME validation after checking its DNS-only CNAME. Re-running either keeps existing bindings, because deployments are incremental.
+
+The managed function has its own committed `api/package-lock.json`. Both CI and deployment run `npm ci --prefix api --omit=dev` to install its runtime dependency reproducibly.
+
+Checked offline on 5 November 2026: Bicep CLI 0.48.1 builds `main.bicep` with 0 warnings; `deploy.sh` passes `bash -n` and shellcheck; `deploy.ps1` parses in PowerShell 7.6.9 and is ASCII-only; both scripts ran end to end against a stand-in `az`. Live infrastructure provisioning succeeded in West Europe on 18 November 2026. That run also verified the immutable OIDC credential update and the PowerShell fix that keeps Azure CLI warnings separate from JSON output.
 
 ## The Container Apps kit from v0.1.0 is retired
 
@@ -119,6 +138,6 @@ v0.1.0 ran the whole app in one Azure Container App with a container registry, a
 ## Other ways to run it
 
 - **Node 22+**: `npm ci && npm start` (port 8080; `BROWSER=1` for browser checks with a local Chromium, `REPORTS_DIR=./reports` to keep reports).
-- **Docker**: `docker build -t agent-ready-check . && docker run -p 8080:8080 agent-ready-check` (Playwright base image, browser checks on).
-- **Browser runner alone**: `docker build -f Dockerfile.runner -t agent-ready-check-runner .` then `docker run -p 8080:8080 -e RUNNER_TOKEN=... agent-ready-check-runner`; or `RUNNER_TOKEN=... bash scripts/runner-start.sh` on any small Linux host.
+- **Docker**: `docker build -t is-ai-native . && docker run -p 8080:8080 is-ai-native` (Playwright base image, browser checks on). The image ignores `X-Forwarded-*` headers by default (`TRUST_PROXY=0`), so a direct `docker run` cannot be spoofed. Behind a reverse proxy that overwrites those headers, set `-e TRUST_PROXY=1` so each visitor gets their own scan and join quota (otherwise everyone shares the proxy's), and set `-e BASE_URL=https://your.host` so report and League links use the public origin. Earlier images defaulted to `TRUST_PROXY=1`; proxied deployments upgrading from them need both settings.
+- **Browser runner alone**: `docker build -f Dockerfile.runner -t is-ai-native-runner .` then `docker run -p 8080:8080 -e RUNNER_TOKEN=... is-ai-native-runner`; or `RUNNER_TOKEN=... bash scripts/runner-start.sh` on any small Linux host.
 - **Cloudflare-style Worker + D1**: `npm run build:worker`, then publish `dist/worker/`. Set `BROWSER_RUNNER_URL` and `RUNNER_TOKEN` to use a runner.

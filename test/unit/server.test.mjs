@@ -10,7 +10,7 @@ import { fakeReport } from './server-fake-report.mjs';
 function makeApp(o = {}) {
   const calls = [];
   const app = createApp({
-    scan: async (url, opts) => { calls.push({ url, opts }); if (o.scanError) throw o.scanError; return fakeReport(url); },
+    scan: async (url, opts) => { calls.push({ url, opts }); if (o.scanError) throw o.scanError; return o.scan ? o.scan(url, opts) : fakeReport(url); },
     store: o.store || memoryStore(),
     rateLimit: o.rateLimit || memoryRateLimiter({ limit: 3, windowSeconds: 600 }),
     resolve: o.resolve || (async () => ['93.184.216.34']),
@@ -47,7 +47,7 @@ test('home page: HTML with Link headers, Markdown on Accept, Vary: Accept, secur
   const md = await get(app, '/', { accept: 'text/markdown' });
   assert.match(md.headers.get('content-type'), /^text\/markdown/);
   assert.match(md.headers.get('vary'), /Accept/);
-  assert.match(await md.text(), /^# Agent-Ready Check/);
+  assert.match(await md.text(), /^# Is AI-Native/);
 });
 
 test('ETag and 304 on pages and agent files', async () => {
@@ -91,6 +91,45 @@ test('POST /api/scan returns JSON with id, report_url and RateLimit headers; GET
   const stored = await get(app, `/api/reports/${j.id}`);
   assert.equal(stored.status, 200);
   assert.equal((await stored.json()).id, j.id);
+});
+
+test('URL scans bypass cached legacy reports without homepage exchange IDs', async () => {
+  const store = memoryStore();
+  await store.put({ ...fakeReport('https://legacy.example/'), homepage_exchange_id: undefined });
+  const { app, calls } = makeApp({ store });
+
+  const response = await get(app, '/api/scan?url=https://legacy.example/');
+  const report = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-cache'), 'MISS');
+  assert.equal(calls.length, 1);
+  assert.ok(report.homepage_exchange_id);
+});
+
+test('URL scans accept numeric homepage exchange IDs in memory and store caches', async () => {
+  const url = 'https://numeric.example/';
+  const numericReport = fakeReport(url, {
+    homepage_exchange_id: 1,
+    exchanges: { 1: { id: 1, request: { method: 'GET', url, headers: {} }, response: { status: 200, finalUrl: url }, redirects: [] } },
+  });
+
+  const memory = makeApp({ scan: async () => numericReport });
+  const first = await get(memory.app, '/api/scan?url=https://numeric.example/');
+  const second = await get(memory.app, '/api/scan?url=https://numeric.example/');
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('x-cache'), 'MISS');
+  assert.equal(second.status, 200);
+  assert.equal(second.headers.get('x-cache'), 'HIT');
+  assert.equal(memory.calls.length, 1);
+
+  const store = memoryStore();
+  await store.put(numericReport);
+  const fromStore = makeApp({ store });
+  const stored = await get(fromStore.app, '/api/scan?url=https://numeric.example/');
+  assert.equal(stored.status, 200);
+  assert.equal(stored.headers.get('x-cache'), 'HIT');
+  assert.equal(fromStore.calls.length, 0);
 });
 
 test('formats: markdown and agent', async () => {
@@ -223,7 +262,7 @@ test('agent files: robots, sitemap, llms, openapi, catalog, cards, skills, ard, 
     '/sitemap.xml': /application\/xml/, '/llms.txt': /text\/plain/, '/llms-full.txt': /text\/plain/, '/openapi.json': /application\/openapi\+json/,
     '/.well-known/api-catalog': /application\/linkset\+json/, '/.well-known/mcp/server-card.json': /application\/json/, '/.well-known/mcp.json': /application\/json/,
     '/.well-known/mcp/server-cards.json': /application\/json/, '/mcp/server-card': /application\/mcp-server-card\+json/, '/.well-known/agent-skills/index.json': /application\/json/,
-    '/.well-known/agent-skills/agent-ready-check/SKILL.md': /text\/markdown/, '/.well-known/ard.json': /application\/json/, '/.well-known/security.txt': /text\/plain/, '/.well-known/gpc.json': /application\/json/,
+    '/.well-known/agent-skills/is-ai-native/SKILL.md': /text\/markdown/, '/.well-known/ard.json': /application\/json/, '/.well-known/security.txt': /text\/plain/, '/.well-known/gpc.json': /application\/json/,
   };
   for (const [p, re] of Object.entries(types)) {
     const r = await get(app, p);

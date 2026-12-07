@@ -1,7 +1,7 @@
-// Agent-Ready Check on Azure: Static Web Apps (site + managed Azure Functions API), Blob Storage for reports,
+// Is AI-Native on Azure: Static Web Apps (site + managed Azure Functions API), Blob Storage for reports,
 // and an optional browser runner on Container Apps (scales to zero).
 //
-//   az deployment group create -g <rg> -f infra/main.bicep -p customDomain=agent.isainative.dev ...
+//   az deployment group create -g <rg> -f infra/main.bicep -p customDomain=isainative.dev domainValidationMethod=dns-txt-token aliasDomain=www.isainative.dev ...
 // infra/deploy.sh and infra/deploy.ps1 wrap this (plus the one-time GitHub OIDC setup); docs/PUBLISHING.md has
 // the click-by-click version and the costs.
 targetScope = 'resourceGroup'
@@ -9,7 +9,7 @@ targetScope = 'resourceGroup'
 @description('Name prefix for the resources.')
 @minLength(3)
 @maxLength(24)
-param appName string = 'agent-ready-check'
+param appName string = 'is-ai-native'
 
 @description('Region for the storage account and the browser runner.')
 param location string = resourceGroup().location
@@ -31,8 +31,18 @@ param swaLocation string = 'westeurope'
 ])
 param swaSku string = 'Free'
 
-@description('Custom domain, for example agent.isainative.dev. Bind it only after its CNAME points at the default host name (the deploy scripts check that first).')
+@description('Custom domain, for example isainative.dev. Validate ownership and configure DNS before switching the public origin.')
 param customDomain string = ''
+
+@description('Use dns-txt-token for an apex domain with a flattened CNAME; cname-delegation is for ordinary subdomains.')
+@allowed([
+  'cname-delegation'
+  'dns-txt-token'
+])
+param domainValidationMethod string = 'cname-delegation'
+
+@description('Optional alias subdomain, for example www.isainative.dev. Bound with cname-delegation once its DNS-only CNAME points at the default host name; canonical links still use the public origin.')
+param aliasDomain string = ''
 
 @description('Public origin used in links, robots.txt, llms.txt, the API catalog and the MCP card. Empty means the custom domain when set, else the default host name.')
 param baseUrl string = ''
@@ -40,7 +50,7 @@ param baseUrl string = ''
 @description('Deploy the browser runner (axe rules, accessibility tree, WebMCP, CLS run in Chromium there).')
 param deployBrowserRunner bool = true
 
-@description('Browser runner image, for example ghcr.io/<owner>/agent-ready-check-runner:latest (public package, built by the deploy workflow).')
+@description('Browser runner image, for example ghcr.io/<owner>/is-ai-native-runner:latest (public package, built by the deploy workflow).')
 param runnerImage string = ''
 
 @description('Bearer token shared by the function and the runner. A new random value on every deployment unless given.')
@@ -63,10 +73,19 @@ param rateLimit int = 10
 @description('Rate-limit window in seconds.')
 param rateWindowSeconds int = 600
 
+@description('****** for League moderation routes. Empty disables moderation.')
+@secure()
+param leagueAdminToken string = ''
+
+@description('Optional URL where site owners can request removal from the League.')
+param leagueRemovalUrl string = ''
+
 @description('Object id of the GitHub Actions service principal (Entra app). When set, it gets Contributor on this resource group so the workflows can deploy. Needs Owner or User Access Administrator to assign.')
 param deployerPrincipalId string = ''
 
 var suffix = uniqueString(resourceGroup().id, appName)
+// 'arc' is the project's former initials (Agent-Ready Check). Keep it: a new prefix would create a new, empty
+// storage account and lose the stored reports and League data of existing deployments.
 var storageName = toLower('arc${take(suffix, 13)}')
 var runnerOn = deployBrowserRunner && !empty(runnerImage)
 var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
@@ -95,6 +114,15 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
 resource reportsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
   parent: blobService
   name: 'reports'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+// League standings: one board.json blob, kept in its own container so the 30-day report lifecycle rule below never touches it.
+resource leagueContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'league'
   properties: {
     publicAccess: 'None'
   }
@@ -236,19 +264,33 @@ resource appSettings 'Microsoft.Web/staticSites/config@2024-04-01' = {
     RATE_LIMIT: string(rateLimit)
     RATE_WINDOW: string(rateWindowSeconds)
     SCAN_TIMEOUT_MS: '30000'
+    LEAGUE_ADMIN_TOKEN: leagueAdminToken
+    LEAGUE_REMOVAL_URL: leagueRemovalUrl
   }
 }
 
-// Bind the custom domain. Static Web Apps validates a subdomain by its CNAME to the default host name, so the
-// DNS record must exist before this runs.
+// Apex domains use TXT ownership validation because DNS providers flatten their CNAME records.
 resource domain 'Microsoft.Web/staticSites/customDomains@2024-04-01' = if (!empty(customDomain)) {
   parent: swa
   name: empty(customDomain) ? 'unused.invalid' : customDomain
+  properties: {
+    validationMethod: domainValidationMethod
+  }
+  dependsOn: [
+    appSettings
+  ]
+}
+
+// Static Web Apps processes one custom-domain operation at a time, so the alias waits for the main domain.
+resource alias 'Microsoft.Web/staticSites/customDomains@2024-04-01' = if (!empty(aliasDomain)) {
+  parent: swa
+  name: empty(aliasDomain) ? 'unused-alias.invalid' : aliasDomain
   properties: {
     validationMethod: 'cname-delegation'
   }
   dependsOn: [
     appSettings
+    domain
   ]
 }
 
@@ -268,3 +310,4 @@ output storageAccountName string = storage.name
 output runnerAppName string = runnerOn ? runner.name : ''
 output runnerFqdn string = runnerOn ? runner!.properties.configuration.ingress.fqdn : ''
 output dnsRecord string = empty(customDomain) ? '' : 'CNAME ${customDomain} -> ${swa.properties.defaultHostname}'
+output aliasDnsRecord string = empty(aliasDomain) ? '' : 'CNAME ${aliasDomain} -> ${swa.properties.defaultHostname}'

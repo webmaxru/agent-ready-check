@@ -1,5 +1,5 @@
 // Build the Azure Static Web Apps deployment:
-//   node scripts/build-azure.mjs [--base-url https://agent.isainative.dev]
+//   node scripts/build-azure.mjs [--base-url https://isainative.dev]
 // Output
 //   dist/azure/web/     the static app: /assets/* (CSS, JS, fonts, favicon), a fallback index.html and
 //                       staticwebapp.config.json (every other path is rewritten to the managed function)
@@ -55,7 +55,7 @@ const result = await build({
   logLevel: 'warning',
   plugins: [nodeExternals],
   // CommonJS dependencies inside an ESM bundle still call require() for Node built-ins.
-  banner: { js: "import { createRequire as __arcCreateRequire } from 'node:module'; const require = __arcCreateRequire(import.meta.url);" },
+  banner: { js: "import { createRequire as __isAINativeCreateRequire } from 'node:module'; const require = __isAINativeCreateRequire(import.meta.url);" },
 });
 const out = Object.values(result.metafile.outputs)[0];
 const ext = [...new Set((out.imports || []).filter((i) => i.external && !i.path.startsWith('node:')).map((i) => i.path))];

@@ -21,7 +21,7 @@ test('initialize negotiates 2025 versions and accepts 2026-07-28', async () => {
   for (const v of ['2025-06-18', '2025-11-25', '2026-07-28']) {
     const { body } = await rpc('initialize', { protocolVersion: v, capabilities: {}, clientInfo: { name: 't', version: '1' } }, { 'mcp-protocol-version': v });
     assert.equal(body.result.protocolVersion, v);
-    assert.equal(body.result.serverInfo.name, 'agent-ready-check');
+    assert.equal(body.result.serverInfo.name, 'is-ai-native');
     assert.ok(body.result.capabilities.tools);
   }
   const { body } = await rpc('initialize', { protocolVersion: '2024-11-05' });
@@ -31,14 +31,14 @@ test('initialize negotiates 2025 versions and accepts 2026-07-28', async () => {
 test('server/discover (2026-07-28) lists versions, capabilities and serverInfo in _meta', async () => {
   const { body } = await rpc('server/discover', { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } }, { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'server/discover' });
   assert.deepEqual(body.result.supportedVersions, PROTOCOLS);
-  assert.equal(body.result._meta['io.modelcontextprotocol/serverInfo'].name, 'agent-ready-check');
+  assert.equal(body.result._meta['io.modelcontextprotocol/serverInfo'].name, 'is-ai-native');
   assert.equal(body.result.resultType, 'complete');
 });
 
-test('tools/list: four tools with schemas and annotations, deterministic order', async () => {
+test('tools/list: five tools with schemas and annotations, deterministic order', async () => {
   const { body } = await rpc('tools/list', {});
   const names = body.result.tools.map((t) => t.name);
-  assert.deepEqual(names, ['scan_site', 'list_checks', 'explain_check', 'get_report']);
+  assert.deepEqual(names, ['scan_site', 'list_checks', 'explain_check', 'get_report', 'get_league']);
   for (const t of body.result.tools) {
     assert.equal(t.inputSchema.type, 'object');
     assert.ok(t.description.length > 40);
@@ -56,7 +56,7 @@ test('tools/call scan_site returns text summary and structuredContent without ra
   assert.match(body.result.content[0].text, /r\/abc123def456/);
   assert.equal(body.result.structuredContent.score, 42);
   assert.equal(body.result.structuredContent.exchanges, undefined);
-  assert.equal(body.result.structuredContent.exchanges_omitted, 1);
+  assert.equal(body.result.structuredContent.exchanges_omitted, 2);
   for (const k of TOOLS[0].outputSchema.required) assert.ok(k in body.result.structuredContent, k);
 });
 

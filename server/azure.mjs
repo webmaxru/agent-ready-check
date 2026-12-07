@@ -7,11 +7,12 @@
 // negotiation, the agent files, /mcp and /api/* behave exactly as on Node and in the Worker.
 //
 // Settings (Static Web Apps application settings, set by infra/main.bicep):
-//   BASE_URL                    public origin, e.g. https://agent.isainative.dev
+//   BASE_URL                    public origin, e.g. https://isainative.dev
 //   REPORTS_CONNECTION_STRING   storage account connection string (reports in Blob Storage); unset = memory only
 //   REPORTS_CONTAINER           blob container (default "reports")
 //   BROWSER_RUNNER_URL          optional browser runner endpoint(s), comma-separated (.../collect)
 //   RUNNER_TOKEN                bearer token for the runner
+//   LEAGUE_ADMIN_TOKEN          bearer token for DELETE /api/league/{host} (moderation); unset disables it
 //   RATE_LIMIT, RATE_WINDOW     scans per client per window (default 10 per 600 s; per function instance)
 //   SCAN_TIMEOUT_MS             network budget per scan (default 30000; Static Web Apps ends API calls at 45 s)
 import { createApp } from './app.mjs';
@@ -20,6 +21,7 @@ import { scan as coreScan } from '../src/core/scan.mjs';
 import { transport, resolve } from '../src/node/transport.mjs';
 import { memoryStore } from '../src/store/memory.mjs';
 import { azureBlobStore } from '../src/store/azure-blob.mjs';
+import { createPostHogLogger } from './posthog-logs.mjs';
 
 /** Rebuild the visitor's URL: x-ms-original-url when Static Web Apps rewrote the request, else the request URL. */
 export function originalUrl(requestUrl, headers) {
@@ -51,6 +53,7 @@ async function remoteBrowser(url, env, timeoutMs) {
  * @returns {(request: Request) => Promise<Response>}
  */
 export function createAzureHandler(env = {}, o = {}) {
+  const posthogLogs = createPostHogLogger(env);
   const store = o.store || (env.REPORTS_CONNECTION_STRING
     ? azureBlobStore({ connectionString: env.REPORTS_CONNECTION_STRING, container: env.REPORTS_CONTAINER || 'reports' })
     : memoryStore());
@@ -63,12 +66,12 @@ export function createAzureHandler(env = {}, o = {}) {
       browserData: browser && runnerOn ? remoteBrowser(url, env, scanTimeoutMs + 5_000) : null,
       fetcherOptions: { scanTimeoutMs },
     }),
-    store, rateLimit, browserAvailable: runnerOn, resolve, baseUrl: env.BASE_URL || undefined, runtime: 'azure',
+    store, rateLimit, browserAvailable: runnerOn, resolve, baseUrl: env.BASE_URL || undefined, posthogKey: env.POSTHOG_KEY || '', posthogHost: env.POSTHOG_HOST || '', runtime: 'azure', leagueAdminToken: env.LEAGUE_ADMIN_TOKEN || '', leagueRemovalUrl: env.LEAGUE_REMOVAL_URL || undefined, posthogLog: posthogLogs.emit,
   });
   return async (request) => {
     const url = originalUrl(request.url, request.headers);
     const init = { method: request.method, headers: request.headers, redirect: 'manual' };
-    if (!['GET', 'HEAD'].includes(request.method)) { init.body = await request.arrayBuffer(); }
+    if (!['GET', 'HEAD'].includes(request.method) && request.body) { init.body = request.body; init.duplex = 'half'; }
     return app.fetch(new Request(url, init));
   };
 }

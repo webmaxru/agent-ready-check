@@ -60,34 +60,37 @@ One run of `infra/deploy.sh` in Azure Cloud Shell does all of it. You need an Az
 
    ```bash
    git clone https://github.com/webmaxru/agent-ready-check && cd agent-ready-check
-   ./infra/deploy.sh --github-repo webmaxru/agent-ready-check --custom-domain agent.isainative.dev
+   ./infra/deploy.sh --github-repo webmaxru/agent-ready-check
    ```
 
-   PowerShell twin: `./infra/deploy.ps1 -GitHubRepo webmaxru/agent-ready-check -CustomDomain agent.isainative.dev`.
+   PowerShell twin: `./infra/deploy.ps1 -GitHubRepo webmaxru/agent-ready-check`. Sign in with `gh auth login` first so setup can discover the repository's exact OIDC subject.
 
 3. Type `y` at the prompt. In about 5 to 10 minutes it:
    - registers the resource providers `Microsoft.Web`, `Microsoft.Storage`, `Microsoft.App`;
-   - creates resource group `rg-agent-ready-check` (West Europe);
-   - creates the Entra app registration **agent-ready-check-github** with a federated credential for `repo:webmaxru/agent-ready-check:environment:production` (issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`), no client secret;
-   - deploys `infra/main.bicep`: the Static Web App **agent-ready-check** (Free plan), a storage account with the `reports` container and a 30-day lifecycle rule, the Container Apps environment and the **agent-ready-check-runner** app (scale 0 to 1, a placeholder image until step 3), the application settings, and **Contributor** on the resource group for the app registration;
-   - checks DNS for agent.isainative.dev. The first time there is no record yet, so it prints the record to add and does not bind the domain (that is step 5).
+   - creates resource group `rg-is-ai-native` (West Europe);
+   - creates the Entra app registration **is-ai-native-github** with a federated credential for `repo:webmaxru/agent-ready-check:environment:production` (issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`), no client secret;
+   - deploys `infra/main.bicep`: the Static Web App **is-ai-native** (Free plan), a storage account with the `reports` container and a 30-day lifecycle rule, the Container Apps environment and the **is-ai-native-runner** app (scale 0 to 1, a placeholder image until step 3), the application settings, and **Contributor** on the resource group for the app registration;
+   - deploys on the generated Azure hostname. Do not bind the occupied apex until the existing site has moved (steps 4 and 5).
 4. Copy the block it prints at the end. It looks like this (your values differ):
 
    ```
-   DNS record to add at the registrar of agent.isainative.dev:
-     Type CNAME   Host agent   Value <name>.azurestaticapps.net   TTL 3600
+   DNS record after the old site has moved:
+     Type CNAME   Host @   Value <name>.azurestaticapps.net   TTL Auto
+     Apex domains also need Azure TXT ownership validation.
 
    GitHub repository variables:
      AZURE_CLIENT_ID          <guid>
      AZURE_TENANT_ID          <guid>
      AZURE_SUBSCRIPTION_ID    <guid>
-     AZURE_RESOURCE_GROUP     rg-agent-ready-check
-     AZURE_STATIC_WEB_APP     agent-ready-check
-     AZURE_RUNNER_APP         agent-ready-check-runner
+     AZURE_RESOURCE_GROUP     rg-is-ai-native
+     AZURE_STATIC_WEB_APP     is-ai-native
+     AZURE_RUNNER_APP         is-ai-native-runner
      PUBLIC_BASE_URL          https://<name>.azurestaticapps.net
    ```
 
    None of these values is a secret: they are identifiers. The sign-in works only from this repository's workflows in the `production` environment.
+
+**Set up before the rename to Is AI-Native?** The existing resources keep their original names: resource group `rg-agent-ready-check`, Static Web App `agent-ready-check`, runner `agent-ready-check-runner` and Entra app `agent-ready-check-github` (the live deployment uses these). Re-run setup with `--resource-group rg-agent-ready-check --name agent-ready-check` (PowerShell: `-ResourceGroup rg-agent-ready-check -Name agent-ready-check`) to update them in place, and keep the repository variables of step 2 pointing at them. Without those flags the script creates a second, empty deployment under the new names.
 
 **Cost:** about 0 USD a month at light use (Free plan, consumption billing, storage in cents; table in DEPLOY.md).
 
@@ -95,14 +98,14 @@ One run of `infra/deploy.sh` in Azure Cloud Shell does all of it. You need an Az
 
 The script is the shortest path. If you prefer clicking, the same result is:
 
-1. **Resource group:** Portal > Resource groups > Create > `rg-agent-ready-check`, West Europe.
-2. **Static Web App:** Create a resource > Static Web App > resource group above, name `agent-ready-check`, plan **Free**, region West Europe, deployment source **Other** (the workflow deploys with a token it reads at run time). Create.
-3. **Storage account:** Create > Storage account > name `arc` plus a few letters, Standard, LRS. After creation: Data storage > Containers > + Container `reports` (private). Data management > Lifecycle management > Add rule "expire-reports": base blobs, last modified more than 30 days ago > delete, filter prefix `reports/`. Security + networking > Access keys > copy the connection string.
-4. **Browser runner (optional):** Create > Container App > name `agent-ready-check-runner`, new Container Apps environment (Consumption only), image source **Docker Hub or other registries**, image `mcr.microsoft.com/k8se/quickstart:latest` for now, CPU 1, memory 2 Gi, Ingress enabled, accepting traffic from anywhere, target port **8080**. After creation: Secrets > add `runner-token` with a long random value; Containers > Edit > environment variable `RUNNER_TOKEN` from secret `runner-token`; Scale > min 0, max 1. Note the application URL.
+1. **Resource group:** Portal > Resource groups > Create > `rg-is-ai-native`, West Europe.
+2. **Static Web App:** Create a resource > Static Web App > resource group above, name `is-ai-native`, plan **Free**, region West Europe, deployment source **Other** (the workflow deploys with a token it reads at run time). Create.
+3. **Storage account:** Create > Storage account > name `isainative` plus a few letters, Standard, LRS. After creation: Data storage > Containers > + Container `reports` (private). Data management > Lifecycle management > Add rule "expire-reports": base blobs, last modified more than 30 days ago > delete, filter prefix `reports/`. Security + networking > Access keys > copy the connection string.
+4. **Browser runner (optional):** Create > Container App > name `is-ai-native-runner`, new Container Apps environment (Consumption only), image source **Docker Hub or other registries**, image `mcr.microsoft.com/k8se/quickstart:latest` for now, CPU 1, memory 2 Gi, Ingress enabled, accepting traffic from anywhere, target port **8080**. After creation: Secrets > add `runner-token` with a long random value; Containers > Edit > environment variable `RUNNER_TOKEN` from secret `runner-token`; Scale > min 0, max 1. Note the application URL.
 5. **App settings of the Static Web App:** Settings > Environment variables > add `BASE_URL` (the site's URL), `REPORTS_CONNECTION_STRING` (from 3), `REPORTS_CONTAINER` = `reports`, `BROWSER_RUNNER_URL` = `<runner URL>/collect`, `RUNNER_TOKEN` (same value as the secret), `SCAN_TIMEOUT_MS` = `30000`. Save.
-6. **App registration:** Microsoft Entra ID > App registrations > New registration > `agent-ready-check-github`, single tenant, no redirect URI. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
+6. **App registration:** Microsoft Entra ID > App registrations > New registration > `is-ai-native-github`, single tenant, no redirect URI. Copy the **Application (client) ID** and the **Directory (tenant) ID**.
 7. **Federated credential:** in that app > Certificates & secrets > Federated credentials > Add credential > scenario **GitHub Actions deploying Azure resources** > Organization `webmaxru`, Repository `agent-ready-check`, Entity type **Environment**, environment name `production`, name `github-production`. Add.
-8. **Role assignment:** the resource group > Access control (IAM) > Add role assignment > **Contributor** > Members: User, group, or service principal > select `agent-ready-check-github` > Review + assign.
+8. **Role assignment:** the resource group > Access control (IAM) > Add role assignment > **Contributor** > Members: User, group, or service principal > select `is-ai-native-github` > Review + assign.
 
 ---
 
@@ -115,12 +118,12 @@ GitHub > the repository > **Settings** > **Secrets and variables** > **Actions**
 | `AZURE_CLIENT_ID` | from step 1 |
 | `AZURE_TENANT_ID` | from step 1 |
 | `AZURE_SUBSCRIPTION_ID` | from step 1 |
-| `AZURE_RESOURCE_GROUP` | `rg-agent-ready-check` |
-| `AZURE_STATIC_WEB_APP` | `agent-ready-check` |
-| `AZURE_RUNNER_APP` | `agent-ready-check-runner` (leave unset to run without browser checks) |
-| `PUBLIC_BASE_URL` | the `https://<name>.azurestaticapps.net` URL for now; `https://agent.isainative.dev` after step 5 |
+| `AZURE_RESOURCE_GROUP` | `rg-is-ai-native` |
+| `AZURE_STATIC_WEB_APP` | `is-ai-native` |
+| `AZURE_RUNNER_APP` | `is-ai-native-runner` (leave unset to run without browser checks) |
+| `PUBLIC_BASE_URL` | the `https://<name>.azurestaticapps.net` URL until the custom domain is bound; production uses `https://isainative.dev` (set on 19 November 2026) |
 
-Use **Variables**, not Secrets: these are identifiers. (If the GitHub CLI is signed in in Cloud Shell, `--set-github-variables` on the script writes them for you.)
+Use **Variables**, not Secrets: these are identifiers. (If the GitHub CLI is signed in in Cloud Shell, `--set-github-variables` on the script writes them for you.) A deployment set up before the rename keeps `rg-agent-ready-check`, `agent-ready-check` and `agent-ready-check-runner` here.
 
 Optional: Settings > **Environments** > `production` (created by the first run) > add yourself as a **required reviewer** if you want to approve each production deploy.
 
@@ -129,34 +132,115 @@ Until `AZURE_CLIENT_ID` exists, the deploy workflows skip their jobs, so merges 
 ## Step 3. First deploy, then make the runner image public
 
 1. Repository > **Actions** > **Deploy to Azure** > **Run workflow** (branch `main`). It runs two jobs:
-   - **Browser runner image**: builds `Dockerfile.runner`, pushes `ghcr.io/<owner>/agent-ready-check-runner` with the commit sha and `latest`, signs in to Azure with OIDC and points the Container App at the new image.
+   - **Browser runner image**: builds `Dockerfile.runner`, pushes `ghcr.io/<owner>/is-ai-native-runner` with the commit sha and `latest`, signs in to Azure with OIDC and points the Container App at the new image.
    - **Static Web App and API**: runs the unit tests, builds the site and the function bundle, reads the Static Web Apps deployment token with the OIDC sign-in (masked, never stored), deploys, then smoke-tests the live site and records a self-scan in the run summary.
-2. The first run's runner rollout fails if the new image is private, because the Container App pulls it anonymously. Make it public once: your GitHub profile > **Packages** > `agent-ready-check-runner` > **Package settings** > **Danger Zone** > **Change visibility** > **Public**. While there, under **Manage Actions access**, check the repository has write access (it does when the workflow created the package).
-3. Re-run the failed job. Open the `PUBLIC_BASE_URL`; the site is live on the default host name.
+2. The first run's runner rollout fails if the new image is private, because the Container App pulls it anonymously. Make it public once: your GitHub profile > **Packages** > `is-ai-native-runner` > **Package settings** > **Danger Zone** > **Change visibility** > **Public**. While there, under **Manage Actions access**, check the repository has write access (it does when the workflow created the package).
+3. Re-run the failed runner job and confirm it succeeds. Check that the active Container App revision uses the new image, then run a browser-enabled scan through `PUBLIC_BASE_URL` and verify browser collection succeeds. Open the site on the default host name.
+
+The image was called `agent-ready-check-runner` before the rename to Is AI-Native. On an existing deployment, the first deploy after the rename pushes the new, private `is-ai-native-runner` package, so do items 2 and 3 for it. Keep the old package while any revision uses it or it is needed for rollback; making the new package public alone does not switch the active revision.
 
 **Cost:** GitHub Actions minutes are free for public repositories; GitHub Container Registry is free for public images.
 
-## Step 4. DNS record for agent.isainative.dev
+## Domain migration: isainative.dev and repo.isainative.dev
 
-isainative.dev's DNS is hosted on Cloudflare (its name servers are `gina.ns.cloudflare.com` and `stan.ns.cloudflare.com`, checked 5 Nov 2026). In the Cloudflare dashboard > isainative.dev > **DNS** > **Records** > **Add record**:
+The live mapping is:
 
-| Type | Name | Target | Proxy status | TTL |
+| Public domain | Application | Azure Static Web App | DNS target | Validation |
 |---|---|---|---|---|
-| CNAME | `agent` | `<name>.azurestaticapps.net` (the default host name from step 1, without `https://`) | **DNS only** (grey cloud) | Auto |
+| `repo.isainative.dev` | Existing GitHub repository scanner (`webmaxru/is-ai-native`) | `is-ai-native-frontend`, resource group `is-ai-native-rg` | `victorious-pebble-0d07f890f.7.azurestaticapps.net` | CNAME |
+| `isainative.dev` | Is AI-Native (this repository) | `agent-ready-check`, resource group `rg-agent-ready-check` | `kind-pond-004d16e03.8.azurestaticapps.net` (flattened) | TXT |
+| `www.isainative.dev` | Alias for Is AI-Native | `agent-ready-check` | `kind-pond-004d16e03.8.azurestaticapps.net` | CNAME |
 
-- **DNS only matters.** With the orange cloud (proxied), Cloudflare answers with its own addresses, Azure cannot see the CNAME, the domain validation fails and Azure cannot issue its certificate.
-- **No TXT record is needed.** Static Web Apps validates a subdomain by its CNAME ([custom domains on other DNS](https://learn.microsoft.com/en-us/azure/static-web-apps/custom-domain-external)). TXT validation is only for apex domains, or for the Enterprise-grade edge add-on, which this setup does not use.
-- **CAA:** isainative.dev has CAA records. They already allow `digicert.com`, the authority Static Web Apps certificates have been reported to come from, so nothing to change. If the certificate stays "pending" for hours, check this first.
+All three records are DNS-only (grey cloud) with TTL Auto.
 
-Check from any terminal or https://dnschecker.org: `agent.isainative.dev` CNAME should show the azurestaticapps.net name. Usually minutes on Cloudflare.
+**Status: completed on 19 November 2026.** All three bindings are Ready with valid certificates:
+- Is AI-Native serves the apex. Its `PUBLIC_BASE_URL` and runtime `BASE_URL` are `https://isainative.dev`, and `/api/health` reports `azure`, `ok` and 113 checks.
+- The scanner serves `repo`. Its `SITE_ORIGIN` Actions variable is `https://repo.isainative.dev`, set together with the custom-domain variables, and backend CORS follows.
+- The **Deploy infra** workflow keeps the apex and the `www` alias declared in Bicep (`customDomain`, `aliasDomain`).
 
-## Step 5. Bind the domain
+The scanner's earlier Trivy gate failure (`proxy-addr`, `body-parser`) was fixed in webmaxru/is-ai-native#54 before any binding changed.
 
-Repository > **Actions** > **Deploy infra** > **Run workflow**: custom domain `agent.isainative.dev`, plan `Free`, browser runner on. The workflow checks the CNAME first (it stops with a clear error if the record is missing or proxied), then re-applies `infra/main.bicep` with the domain. Azure validates it and issues a free certificate, usually within minutes.
+The steps below record the procedure that was followed. Use them for a rebuild or a rollback.
 
-Then set the variable `PUBLIC_BASE_URL` to `https://agent.isainative.dev` (step 2 page) and run **Deploy to Azure** once more, so the smoke test and the self-scan use the real domain. The function already uses the domain in its links: Bicep sets its `BASE_URL` setting when the domain is bound.
+**DNS cleanup candidates:** retained only as a safety net and safe to delete after a stable observation period.
+- The old app's apex token at `_dnsauth`: `_ph8y059hfj938xvqydws4en1vi8doba`. Keep the checker's `_68i2653gc8nnk5xkemqbv09j5fpsf8z`.
+- The old `_dnsauth.www` value: `_8h86zucdfvt2wc7cureoecqf2g2m2we`. CNAME validation does not use it.
 
-(Re-running the Cloud Shell script with `--custom-domain agent.isainative.dev` does the same.)
+### Step 4. Bring the old site up at repo.isainative.dev
+
+1. In **Cloudflare > isainative.dev > DNS > Records**, add **CNAME**, Name **repo**, Target **victorious-pebble-0d07f890f.7.azurestaticapps.net**, **DNS only** (grey cloud), TTL **Auto**. Leave the apex, mail records, TXT verification records, CAA and unrelated subdomains unchanged.
+2. The old SWA is on Free and both of its custom-domain slots are occupied by the apex and `www`. It cannot add `repo` yet. Schedule a short `www` interruption and remove **only** the old `www` binding in Azure > `is-ai-native-frontend` > Custom domains. Do not remove the apex yet. If `www` must stay uninterrupted, obtain approval for a temporary Standard upgrade instead; do not silently incur that cost.
+3. Add `repo.isainative.dev` to the old SWA using CNAME validation. In PowerShell, with Azure CLI signed in:
+
+   ```powershell
+   $sub = 'd0b7d6ee-17bf-4c4f-b79d-4f6c2cb583fd'
+   # Run only in the agreed www maintenance window:
+   az staticwebapp hostname delete -g is-ai-native-rg -n is-ai-native-frontend --hostname www.isainative.dev --subscription $sub --yes
+   az staticwebapp hostname set -g is-ai-native-rg -n is-ai-native-frontend --hostname repo.isainative.dev --validation-method cname-delegation --subscription $sub
+   az staticwebapp hostname list -g is-ai-native-rg -n is-ai-native-frontend --subscription $sub -o table
+   ```
+
+4. Wait for `repo.isainative.dev` to be **Ready**, then confirm HTTPS loads the old frontend. Its first API requests are not ready until backend CORS is updated by the next step.
+5. In `webmaxru/is-ai-native`, set these **repository Actions variables** (the updated CD workflow prefers them over the legacy secrets), then run **CD** on `main`:
+
+   ```powershell
+   gh variable set SITE_ORIGIN --repo webmaxru/is-ai-native --body https://repo.isainative.dev
+   gh variable set STATIC_WEB_APP_CUSTOM_DOMAIN_NAME --repo webmaxru/is-ai-native --body repo.isainative.dev
+   gh variable set STATIC_WEB_APP_DOMAIN_VALIDATION_METHOD --repo webmaxru/is-ai-native --body cname-delegation
+   gh workflow run cd.yml --repo webmaxru/is-ai-native --ref main
+   ```
+
+   This keeps the same backend, reports storage and API hostname. Bicep updates backend `SITE_ORIGIN`, `ALLOWED_ORIGINS` and the availability-monitor URL; the frontend rebuild updates canonical tags, sitemap and social metadata. The generated Azure frontend hostname remains a supported CORS origin.
+6. Wait for CD to succeed. Verify a repository scan, an existing shared report (replace only its hostname), `runtime-config.js`, canonical URLs, and CORS from `https://repo.isainative.dev`. **Do not move the apex before this succeeds.** Old apex API access can stop working once CORS switches; complete the remaining cutover in the same maintenance window.
+
+### Step 5. Move the apex to Is AI-Native
+
+1. Add the checker's Azure TXT verification record in Cloudflare. The pending token generated on 18 November 2026 is:
+
+   | Type | Name | Content | TTL |
+   |---|---|---|---|
+   | TXT | `_dnsauth` | `_68i2653gc8nnk5xkemqbv09j5fpsf8z` | Auto |
+
+   Cloudflare displays the name as `_dnsauth.isainative.dev`. That name already has a TXT record holding the old app's apex token (`_ph8y059hfj938xvqydws4en1vi8doba`); add the new value as a **second** TXT record rather than editing or deleting the old one while the old apex binding exists. `_dnsauth.www` belongs to the old `www` binding and is not used for the apex. This is a public DNS verification value, not an application secret. Keep the existing Google verification TXT and other TXT records. Recheck the current token before use; if Azure replaces or expires it, use **agent-ready-check > Custom domains > isainative.dev > TXT validation**, or read it with:
+
+   ```powershell
+   az staticwebapp hostname list -g rg-agent-ready-check -n agent-ready-check --subscription $sub --query "[?domainName=='isainative.dev'].{status:status,token:validationToken}" -o json
+   ```
+
+2. After `repo` works and the TXT record is visible, remove the **old apex binding only**, then finish binding it to the checker. A domain cannot remain an active custom domain on both apps:
+
+   ```powershell
+   az staticwebapp hostname delete -g is-ai-native-rg -n is-ai-native-frontend --hostname isainative.dev --subscription $sub --yes
+   az staticwebapp hostname set -g rg-agent-ready-check -n agent-ready-check --hostname isainative.dev --validation-method dns-txt-token --subscription $sub
+   ```
+
+   If the checker remains `Validating` for more than an hour after the old apex binding is deleted, remove only the stale `_dnsauth` value `_ph8y059hfj938xvqydws4en1vi8doba`, keep the checker's value and recheck.
+3. In Cloudflare, replace the apex's old web-routing A/AAAA/CNAME record with **CNAME**, Name **@**, Target **kind-pond-004d16e03.8.azurestaticapps.net**, **DNS only**, TTL **Auto**. Remove only conflicting web-routing records at `@`, not MX/TXT/CAA records. Cloudflare automatically flattens the apex CNAME; public DNS will return A/AAAA answers rather than a literal CNAME.
+4. Wait for Azure **Ready**, a valid HTTPS certificate, and `https://isainative.dev/api/health` to show `runtime: "azure"`, `status: "ok"` and `checks: 113`. DNS/TLS convergence can take time; do not disable certificate validation.
+5. Run **Deploy infra** in this repository with `custom_domain=isainative.dev`, `validation_method=dns-txt-token`, `swa_sku=Free`, `browser_runner=true`, and an empty `alias_domain` because `www` has not moved yet. Its guard requires a Ready binding and the correct live health response before changing application links:
+
+   ```powershell
+   gh workflow run deploy-infra.yml --repo webmaxru/agent-ready-check --ref main -f custom_domain=isainative.dev -f validation_method=dns-txt-token -f alias_domain= -f swa_sku=Free -f browser_runner=true
+   # Wait for the infra run to succeed before continuing.
+   gh variable set PUBLIC_BASE_URL --repo webmaxru/agent-ready-check --body https://isainative.dev
+   gh workflow run deploy-azure.yml --repo webmaxru/agent-ready-check --ref main
+   ```
+
+   Bicep sets runtime `BASE_URL`; the variable controls frontend build URLs, workflow smoke tests and deployment links. Leave `PUBLIC_BASE_URL` on the generated Azure URL until this stage.
+6. For the `www` alias, change its Cloudflare CNAME to **kind-pond-004d16e03.8.azurestaticapps.net** (DNS only), then bind it to the checker. Re-run **Deploy infra** with its default `alias_domain=www.isainative.dev`; the workflow checks the CNAME before binding. Alternatively, bind it directly:
+
+   ```powershell
+   az staticwebapp hostname set -g rg-agent-ready-check -n agent-ready-check --hostname www.isainative.dev --validation-method cname-delegation --subscription $sub
+   ```
+
+   `www` serves the checker while canonical links use the apex. No `agent` DNS record is needed.
+7. Verify HTTPS on both apps, checker report persistence, repository scans/shared reports, canonical tags and monitoring. Keep the TXT verification record for ownership/renewal. Check restrictive CAA records if certificate issuance fails; follow Azure's reported issuer requirements rather than deleting all CAA restrictions.
+
+Keep Cloudflare proxying **off** for this configuration. No Worker or Page Rule is needed. Do not redirect the entire apex to `repo`, because the apex now serves a different application. Old repository-scan and shared-report links must use `repo.isainative.dev` with their existing path/query.
+
+**Rollback:** retain both Azure resources and default hostnames. If the checker cutover fails, stop new deployments, detach its apex binding, restore the old apex binding and previous Cloudflare web-routing record, restore the old repository's origin/domain/validation-method variables and run CD. Do not delete the working `repo` binding or either reports store. A rollback may also require DNS/TLS convergence.
+
+Sources: [Azure apex-domain setup](https://learn.microsoft.com/en-us/azure/static-web-apps/apex-domain-external), [Cloudflare CNAME flattening](https://developers.cloudflare.com/dns/cname-flattening/).
 
 ## Step 6. npm
 
@@ -209,7 +293,7 @@ Until this variable is `true`, the **Publish to npm** workflow skips its job. Th
 ## How a release flows from now on
 
 1. A PR changes the code and bumps `"version"` in `package.json` (for example to 0.2.1). CI runs: lint, unit tests on Node 22 and 24, the graded fixtures, the browser end-to-end tests, the Azure build and bundle smoke test, the runner image build with one real browser job, and the offline infra checks.
-2. **Merge** to `main`: **Deploy to Azure** builds and rolls out the runner image and the site and API, then smoke-tests https://agent.isainative.dev.
+2. **Merge** to `main`: **Deploy to Azure** builds and rolls out the runner image and the site and API, then smoke-tests `PUBLIC_BASE_URL` (https://isainative.dev).
 3. On GitHub > **Releases** > **Draft a new release** > tag `v0.2.1` (create it on `main`) > title `v0.2.1` > notes > **Publish release**.
 4. **Publish to npm** runs: it checks that the tag matches `package.json`, runs the tests and publishes with provenance. The npm page then shows a "Provenance" badge linking to the exact workflow run.
 

@@ -12,6 +12,7 @@
   "homepage": "https://github.com/vibeprogrammer/agent-ready-check#readme",
   "keywords": [
     "agent-ready",
+    "ai-native",
     "ai-agents",
     "mcp",
     "webmcp",
@@ -25,7 +26,7 @@
     "node": ">=22"
   },
   "bin": {
-    "agent-ready-check": "bin/agent-ready-check.mjs"
+    "is-ai-native-site": "bin/is-ai-native.mjs"
   },
   "exports": {
     ".": "./src/index.mjs",
@@ -47,12 +48,17 @@
     "test:fixtures": "node --test \"test/fixtures/**/*.test.mjs\"",
     "test:e2e": "playwright test",
     "build:worker": "node scripts/build-worker.mjs",
-    "scan": "node bin/agent-ready-check.mjs",
+    "scan": "node bin/is-ai-native.mjs",
     "build:azure": "node scripts/build-azure.mjs"
   },
   "dependencies": {
+    "@opentelemetry/exporter-logs-otlp-http": "^0.301.2",
+    "@opentelemetry/resources": "^3.1.1",
+    "@opentelemetry/sdk-logs": "^3.1.1",
     "hono": "^4.10.0",
     "linkedom": "^0.18.0",
+    "posthog-js": "^1.453.2",
+    "proper-lockfile": "4.1.2",
     "yaml": "^2.6.0"
   },
   "optionalDependencies": {
@@ -60,10 +66,10 @@
     "playwright-core": "1.64.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.20.0",
     "@playwright/test": "1.64.1",
     "esbuild": "^0.25.0",
     "eslint": "^9.20.0",
-    "@eslint/js": "^9.20.0",
     "globals": "^15.0.0"
   },
   "bugs": {
