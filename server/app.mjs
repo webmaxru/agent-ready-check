@@ -121,6 +121,7 @@ class HttpError extends Error {
  * @param {string} [o.csp]
  * @param {string} [o.posthogKey] public browser project token
  * @param {string} [o.posthogHost] browser ingestion host
+ * @param {object|null} [o.mcpAnalytics] PostHogMCP client for this server process
  * @param {(severity:string, body:string, attributes:object)=>void} [o.posthogLog] dedicated server log emitter
  * @param {string} [o.runtime]
  * @param {object} [o.league]      League store (src/league/store.mjs); defaults to store.league, else in memory
@@ -131,7 +132,7 @@ class HttpError extends Error {
 export function createApp(o) {
   const {
     scan, store, rateLimit, browserAvailable = false, resolve = null, allowPrivate = false, assets = null,
-    renderers = defaultRenderers, cacheMs = 600_000, maxBodyBytes = 16_384, allowedOrigins = [], csp: configuredCsp = DEFAULT_CSP, posthogKey = '', posthogHost = '', posthogLog = () => {}, runtime = 'node', trustProxy = false, leagueAdminToken = '', leagueRemovalUrl = undefined,
+    renderers = defaultRenderers, cacheMs = 600_000, maxBodyBytes = 16_384, allowedOrigins = [], csp: configuredCsp = DEFAULT_CSP, posthogKey = '', posthogHost = '', mcpAnalytics = null, posthogLog = () => {}, runtime = 'node', trustProxy = false, leagueAdminToken = '', leagueRemovalUrl = undefined,
   } = o;
   const csp = cspWithPosthog(configuredCsp, posthogHost);
   const R = { ...defaultRenderers, ...renderers };
@@ -543,7 +544,7 @@ export function createApp(o) {
     // A tool call's scan needs this request's base URL and client key, so the handler is built per request (it is stateless).
     const local = { url: c.req.url, headers: c.req.raw.headers, env: c.env };
     const handler = createMcpHandler({
-      allowedOrigins,
+      allowedOrigins, mcpAnalytics,
       getReport: (id) => store.get(id),
       getLeague: async ({ board, host, limit }) => {
         const entries = await leagueEntries();

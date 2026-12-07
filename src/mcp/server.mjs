@@ -153,9 +153,10 @@ const jsonResponse = (body, status = 200, headers = {}) => new Response(body ===
  * @param {(id:string)=>Promise<object|null>} o.getReport
  * @param {(q:{board?:string, host?:string, limit?:number})=>Promise<object|null>} [o.getLeague]  read-only League lookup
  * @param {string[]} [o.allowedOrigins]  extra browser origins allowed besides the request's own origin
+ * @param {object|null} [o.mcpAnalytics] PostHogMCP client for this server process
  * @returns {(request: Request) => Promise<Response>}
  */
-export function createMcpHandler({ scan, getReport, getLeague = async () => null, allowedOrigins = [] }) {
+export function createMcpHandler({ scan, getReport, getLeague = async () => null, allowedOrigins = [], mcpAnalytics = null }) {
   async function callTool(name, args = {}) {
     const text = (t, extra = {}) => ({ content: [{ type: 'text', text: t }], ...extra });
     const err = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
@@ -216,18 +217,63 @@ export function createMcpHandler({ scan, getReport, getLeague = async () => null
     switch (msg.method) {
       case 'initialize': {
         const asked = p.protocolVersion;
-        return { protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[1], capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS };
+        const protocolVersion = PROTOCOLS.includes(asked) ? asked : PROTOCOLS[1];
+        mcpAnalytics?.captureInitialize({
+          clientName: p.clientInfo?.name,
+          clientVersion: p.clientInfo?.version,
+          protocolVersion,
+        });
+        return { protocolVersion, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS };
       }
       case 'server/discover':
         return { supportedVersions: [...PROTOCOLS], capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS, resultType: 'complete', ttlMs: 0, cacheScope: 'private', _meta: { 'io.modelcontextprotocol/serverInfo': SERVER_INFO } };
       case 'ping':
         return {};
-      case 'tools/list':
-        return { tools: TOOLS, ...(era === LATEST ? { resultType: 'complete', ttlMs: 3_600_000, cacheScope: 'public' } : {}) };
+      case 'tools/list': {
+        const tools = mcpAnalytics ? mcpAnalytics.prepareToolList(TOOLS) : TOOLS;
+        mcpAnalytics?.captureToolsList({ toolNames: TOOLS.map((tool) => tool.name), protocolVersion: era });
+        return { tools, ...(era === LATEST ? { resultType: 'complete', ttlMs: 3_600_000, cacheScope: 'public' } : {}) };
+      }
       case 'tools/call': {
         if (typeof p.name !== 'string') throw new RpcError(-32602, 'params.name is required');
-        const r = await callTool(p.name, p.arguments ?? {});
-        return era === LATEST ? { resultType: 'complete', ...r } : r;
+        const originalTool = TOOLS.find((tool) => tool.name === p.name);
+        const prepared = mcpAnalytics?.prepareToolCall(p.name, p.arguments ?? {}, { originalTool });
+        const started = Date.now();
+        try {
+          const r = await callTool(p.name, prepared ? prepared.args : p.arguments ?? {});
+          const final = prepared ? mcpAnalytics.prepareToolResult(r, prepared) : { result: r };
+          mcpAnalytics?.captureToolCall({
+            toolName: p.name,
+            intent: prepared?.intent,
+            intentSource: prepared?.intentSource,
+            llmModel: prepared?.llmModel,
+            llmModelSource: prepared?.llmModelSource,
+            parameters: prepared?.args,
+            response: final.result,
+            durationMs: Date.now() - started,
+            isError: r.isError === true,
+            sessionId: final.sessionId,
+            conversationId: final.conversationId,
+            protocolVersion: era,
+          });
+          return era === LATEST ? { resultType: 'complete', ...final.result } : final.result;
+        } catch (error) {
+          mcpAnalytics?.captureToolCall({
+            toolName: p.name,
+            intent: prepared?.intent,
+            intentSource: prepared?.intentSource,
+            llmModel: prepared?.llmModel,
+            llmModelSource: prepared?.llmModelSource,
+            parameters: prepared?.args,
+            durationMs: Date.now() - started,
+            isError: true,
+            error,
+            sessionId: prepared?.sessionId,
+            conversationId: prepared?.conversationId,
+            protocolVersion: era,
+          });
+          throw error;
+        }
       }
       case 'resources/list': return { resources: [], ...cache };
       case 'prompts/list': return { prompts: [], ...cache };
