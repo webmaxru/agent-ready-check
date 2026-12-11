@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createAzureHandler, originalUrl } from '../../server/azure.mjs';
 import { azureBlobStore, parseConnectionString, stringToSign } from '../../src/store/azure-blob.mjs';
 import { memoryStore } from '../../src/store/memory.mjs';
-import { swaConfig, SITE_FUNCTION } from '../../scripts/swa-config.mjs';
+import { swaConfig, SITE_FUNCTION, POSTHOG_INIT } from '../../scripts/swa-config.mjs';
 
 const BASE = 'https://agent.example';
 
@@ -114,9 +114,23 @@ test('azureBlobStore round-trips reports and pointers through a fake Blob endpoi
 test('the Static Web Apps config keeps assets static and sends everything else to the site function', () => {
   const c = swaConfig();
   assert.equal(c.platform.apiRuntime, 'node:22');
-  assert.equal(c.routes[0].route, '/assets/*');
+  assert.deepEqual(c.routes.slice(0, 2).map((r) => r.route), [POSTHOG_INIT, '/assets/*'], 'the PostHog bootstrap must match before /assets/*');
+  assert.equal(c.routes[0].rewrite, SITE_FUNCTION);
+  assert.equal(c.routes[0].headers['cache-control'], 'no-store');
+  assert.equal(c.routes[1].rewrite, undefined);
   assert.equal(c.routes.at(-1).route, '/*');
   assert.equal(c.routes.at(-1).rewrite, SITE_FUNCTION);
   assert.equal(c.navigationFallback.rewrite, SITE_FUNCTION);
   assert.ok(SITE_FUNCTION.startsWith('/api/'), 'Static Web Apps only routes /api/* to functions');
+});
+
+test('the Azure handler renders the cookieless PostHog bootstrap from the app settings', async () => {
+  const handle = createAzureHandler({ BASE_URL: BASE, POSTHOG_KEY: 'phc_test', POSTHOG_HOST: 'https://eu.i.posthog.com' }, { store: memoryStore() });
+  const js = await handle(rewritten(POSTHOG_INIT));
+  assert.equal(js.status, 200);
+  assert.match(js.headers.get('content-type'), /javascript/);
+  const body = await js.text();
+  assert.match(body, /"key":"phc_test"/);
+  assert.match(body, /cookieless_mode: 'always'/);
+  assert.match((await handle(rewritten('/'))).headers.get('content-security-policy'), /connect-src 'self' https:\/\/eu\.i\.posthog\.com/);
 });

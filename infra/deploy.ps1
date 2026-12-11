@@ -41,6 +41,8 @@ param(
   [string]$RunnerImage = '',
   [string]$LeagueAdminToken = $env:LEAGUE_ADMIN_TOKEN,
   [string]$LeagueRemovalUrl = $env:LEAGUE_REMOVAL_URL,
+  [string]$PosthogKey = $env:POSTHOG_KEY,
+  [string]$PosthogHost = $env:POSTHOG_HOST,
   [switch]$ClearLeagueSettings,
   [switch]$NoBrowserRunner,
   [switch]$SkipOidc,
@@ -196,14 +198,18 @@ if ($Runner -and -not $RunnerImage) {
   }
 }
 
-# Empty League settings keep what is already deployed, so a redeploy without them does not disable moderation.
-if (-not $ClearLeagueSettings -and (-not $LeagueAdminToken -or -not $LeagueRemovalUrl)) {
+# Empty League and PostHog settings keep what is already deployed, so a redeploy without them does not disable
+# moderation or analytics.
+$needLeague = -not $ClearLeagueSettings -and (-not $LeagueAdminToken -or -not $LeagueRemovalUrl)
+if ($needLeague -or -not $PosthogKey -or -not $PosthogHost) {
   $existing = $null
   $settingsJson = Invoke-Az @('staticwebapp', 'appsettings', 'list', '-n', $Name, '-g', $ResourceGroup, '-o', 'json') -AllowFail
   if ($settingsJson) { try { $existing = ($settingsJson | ConvertFrom-Json).properties } catch { $existing = $null } }
   if ($existing) {
-    if (-not $LeagueAdminToken -and $existing.PSObject.Properties['LEAGUE_ADMIN_TOKEN']) { $LeagueAdminToken = [string]$existing.LEAGUE_ADMIN_TOKEN }
-    if (-not $LeagueRemovalUrl -and $existing.PSObject.Properties['LEAGUE_REMOVAL_URL']) { $LeagueRemovalUrl = [string]$existing.LEAGUE_REMOVAL_URL }
+    if ($needLeague -and -not $LeagueAdminToken -and $existing.PSObject.Properties['LEAGUE_ADMIN_TOKEN']) { $LeagueAdminToken = [string]$existing.LEAGUE_ADMIN_TOKEN }
+    if ($needLeague -and -not $LeagueRemovalUrl -and $existing.PSObject.Properties['LEAGUE_REMOVAL_URL']) { $LeagueRemovalUrl = [string]$existing.LEAGUE_REMOVAL_URL }
+    if (-not $PosthogKey -and $existing.PSObject.Properties['POSTHOG_KEY']) { $PosthogKey = [string]$existing.POSTHOG_KEY }
+    if (-not $PosthogHost -and $existing.PSObject.Properties['POSTHOG_HOST']) { $PosthogHost = [string]$existing.POSTHOG_HOST }
   }
 }
 
@@ -215,6 +221,7 @@ function Invoke-Deploy([string]$Domain) {
     '-p', "appName=$Name", "location=$Location", "swaLocation=$SwaLocation", "swaSku=$Sku", "customDomain=$Domain", "domainValidationMethod=$DomainValidationMethod",
     "deployBrowserRunner=$runnerFlag", "runnerImage=$RunnerImage", "deployerPrincipalId=$spObjectId",
     "leagueAdminToken=$LeagueAdminToken", "leagueRemovalUrl=$LeagueRemovalUrl",
+    "posthogKey=$PosthogKey", "posthogHost=$PosthogHost",
     '--query', 'properties.outputs', '-o', 'json')
   return ($json | ConvertFrom-Json)
 }

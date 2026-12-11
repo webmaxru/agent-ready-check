@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import http from 'node:http';
 import { collectBrowser, findChromium } from '../../src/browser/collect.mjs';
 import { renderHomeHtml, renderReportHtml, renderBadge, ASSETS } from '../../src/report/index.mjs';
+import { posthogScript } from '../../server/app.mjs';
 import { mockSite, html, text } from '../helpers/mock-site.mjs';
 
 test.use({ launchOptions: { executablePath: findChromium(), args: ['--enable-features=WebMCPTesting', '--no-sandbox'] } });
@@ -43,6 +44,7 @@ test.beforeAll(async () => {
     const u = new URL(q.url, 'http://x');
     const send = (type, body, code = 200) => { s.writeHead(code, { 'content-type': type, 'content-security-policy': "default-src 'self'; img-src 'self' data:" }); s.end(body); };
     if (ASSETS[u.pathname]) { const a = ASSETS[u.pathname]; return send(a.type, a.encoding === 'base64' ? Buffer.from(a.body, 'base64') : a.body); }
+    if (u.pathname === '/assets/posthog-init.js') return send('text/javascript', posthogScript({}));
     if (u.pathname === '/') return send('text/html', renderHomeHtml({ baseUrl: ui.base }));
     if (u.pathname === '/r/e2e1') return send('text/html', renderReportHtml(report, { baseUrl: ui.base, reportId: 'e2e1' }));
     if (u.pathname.startsWith('/badge/')) return send('image/svg+xml', renderBadge({ score: report.score, level: report.compat.isitagentready.level }));

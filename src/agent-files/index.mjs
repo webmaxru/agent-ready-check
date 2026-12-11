@@ -196,10 +196,11 @@ ${SITE.name} is a scanner. This page says what it keeps.
 
 - **Reports.** Every scan result is stored for 30 days so its link (${b}/r/REPORT_ID) can be shared, then deleted. A report contains what the scanned site served publicly: the URLs, the response headers and short excerpts of the bodies.
 - **Rate-limit counters.** To stop abuse, the service counts scans per client address for a short window (10 minutes by default). The counter holds the address and a number, and is overwritten when the window ends.
+- **Anonymous usage analytics.** The web pages send page views (the page address and the referrer), JavaScript errors and a few usage events (for example "scan started" or "report copied") to PostHog in cookieless mode. Nothing is stored in your browser; PostHog counts visitors with a hash that changes every day, so a visitor cannot be followed from one day to the next. The usage events do not include the scanned URL or copied text.
 
 ## What is not stored
 
-- No accounts, no cookies, no analytics scripts and no tracking.
+- No accounts, no cookies, no local storage and no cross-site or cross-day tracking.
 - No request logs beyond what the hosting platform keeps for operations.
 
 ## Scanning

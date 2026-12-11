@@ -26,8 +26,8 @@ test('renderReportHtml escapes every site-controlled string', async () => {
   assert.ok(!out.includes('<script>alert'), 'no raw script from the site');
   assert.ok(!out.includes('<img src=x'), 'no raw img from the site');
   assert.ok(out.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
-  // only our own script tags: the module and the JSON-LD block
-  assert.deepEqual([...out.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]).sort(), ['<script type="application/ld+json">', '<script type="module" src="/assets/app.js?v=3">'].sort());
+  // only our own script tags: the analytics bootstrap, the module and the JSON-LD block
+  assert.deepEqual([...out.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]).sort(), ['<script src="/assets/posthog-init.js">', '<script type="application/ld+json">', '<script type="module" src="/assets/app.js?v=3">'].sort());
   const doc = parseDocument(out);
   const handlers = [...doc.querySelectorAll('*')].filter((el) => [...el.attributes].some((a) => /^on/i.test(a.name)));
   assert.equal(handlers.length, 0, 'no inline event handlers');

@@ -50,6 +50,21 @@ test('home page: HTML with Link headers, Markdown on Accept, Vary: Accept, secur
   assert.match(await md.text(), /^# Is AI-Native/);
 });
 
+test('PostHog bootstrap runs cookieless and the CSP allows only its hosts when configured', async () => {
+  const off = await get(makeApp().app, '/assets/posthog-init.js');
+  assert.equal(off.status, 200);
+  assert.doesNotMatch(off.headers.get('content-security-policy'), /posthog/);
+  const { app } = makeApp({ app: { posthogKey: 'phc_test', posthogHost: 'https://eu.i.posthog.com' } });
+  const r = await get(app, '/assets/posthog-init.js');
+  assert.match(r.headers.get('content-type'), /^text\/javascript/);
+  const js = await r.text();
+  assert.match(js, /"key":"phc_test"/);
+  assert.match(js, /cookieless_mode: 'always'/);
+  const csp = (await get(app, '/')).headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self' https:\/\/eu-assets\.i\.posthog\.com;/);
+  assert.match(csp, /connect-src 'self' https:\/\/eu\.i\.posthog\.com https:\/\/eu-assets\.i\.posthog\.com;/);
+});
+
 test('ETag and 304 on pages and agent files', async () => {
   const { app } = makeApp();
   for (const path of ['/', '/robots.txt', '/llms.txt']) {
