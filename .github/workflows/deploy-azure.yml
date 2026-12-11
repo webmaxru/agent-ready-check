@@ -5,6 +5,8 @@
 # Repository variables (Settings > Secrets and variables > Actions > Variables), written by infra/deploy.sh / .ps1:
 #   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP, AZURE_STATIC_WEB_APP,
 #   AZURE_RUNNER_APP (empty or unset: no browser runner), PUBLIC_BASE_URL.
+# Set by hand: POSTHOG_KEY (public phc_ project token) and POSTHOG_HOST (ingestion host or reverse proxy) turn on
+# cookieless PostHog analytics. They are baked into the build, so re-run this workflow after changing them.
 # Until AZURE_CLIENT_ID is set the jobs are skipped, so pushes to main stay green before the one-time setup.
 name: Deploy to Azure
 
@@ -91,6 +93,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Build the site and the function bundle
+        env:
+          POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
         run: npm run build:azure -- --base-url "${{ vars.PUBLIC_BASE_URL }}"
       - name: Install the function's runtime dependency
         run: npm ci --prefix api --omit=dev --no-audit --no-fund

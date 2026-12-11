@@ -124,7 +124,7 @@ test('the Static Web Apps config keeps assets static and sends everything else t
   assert.ok(SITE_FUNCTION.startsWith('/api/'), 'Static Web Apps only routes /api/* to functions');
 });
 
-test('the Azure handler renders the cookieless PostHog bootstrap from the app settings', async () => {
+test('the Azure handler renders the cookieless PostHog bootstrap from the build-time settings', async () => {
   const handle = createAzureHandler({ BASE_URL: BASE, POSTHOG_KEY: 'phc_test', POSTHOG_HOST: 'https://eu.i.posthog.com' }, { store: memoryStore() });
   const js = await handle(rewritten(POSTHOG_INIT));
   assert.equal(js.status, 200);

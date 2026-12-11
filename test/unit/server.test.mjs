@@ -65,6 +65,18 @@ test('PostHog bootstrap runs cookieless and the CSP allows only its hosts when c
   assert.match(csp, /connect-src 'self' https:\/\/eu\.i\.posthog\.com https:\/\/eu-assets\.i\.posthog\.com;/);
 });
 
+test('a PostHog reverse proxy serves the SDK and ingestion from one host, listed once in the CSP', async () => {
+  const host = 'https://yes.example.com';
+  const { app } = makeApp({ app: { posthogKey: 'phc_test', posthogHost: host } });
+  const js = await (await get(app, '/assets/posthog-init.js')).text();
+  assert.match(js, /"host":"https:\/\/yes\.example\.com"/);
+  assert.match(js, /cookieless_mode: 'always'/);
+  const csp = (await get(app, '/')).headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self' https:\/\/yes\.example\.com;/);
+  assert.match(csp, /connect-src 'self' https:\/\/yes\.example\.com;/);
+  assert.match(csp, /worker-src blob:$/);
+});
+
 test('ETag and 304 on pages and agent files', async () => {
   const { app } = makeApp();
   for (const path of ['/', '/robots.txt', '/llms.txt']) {

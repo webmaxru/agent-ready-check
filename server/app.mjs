@@ -72,10 +72,14 @@ function cspWithPosthog(csp, host) {
   if (!host) return csp;
   let assetHost;
   try { assetHost = new URL(host).hostname.replace('.i.', '-assets.i.'); } catch { return csp; }
-  const add = (value, directive, source) => value.includes(`${directive} `)
-    ? value.replace(new RegExp(`(${directive}[^;]*)`), `$1 ${source}`)
-    : `${value}; ${directive} ${source}`;
-  // The SDK loads from the assets host and also fetches its remote config there (/array/<key>/config).
+  const add = (value, directive, source) => {
+    const current = value.match(new RegExp(`(?:^|;\\s*)${directive}([^;]*)`));
+    if (!current) return `${value}; ${directive} ${source}`;
+    if (current[1].trim().split(/\s+/).includes(source)) return value;
+    return value.replace(new RegExp(`(${directive}[^;]*)`), `$1 ${source}`);
+  };
+  // The SDK loads from the assets host and also fetches its remote config there (/array/<key>/config). A reverse
+  // proxy serves both from one host, so a source is added only once.
   return add(add(add(add(csp, 'script-src', `https://${assetHost}`), 'connect-src', host), 'connect-src', `https://${assetHost}`), 'worker-src', 'blob:');
 }
 
