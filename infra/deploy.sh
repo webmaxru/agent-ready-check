@@ -33,6 +33,7 @@
 #   --clear-league-settings    clear deployed League settings when LEAGUE_* below are empty
 #   LEAGUE_ADMIN_TOKEN         environment variable for League moderation (optional; empty keeps the deployed value)
 #   LEAGUE_REMOVAL_URL         environment variable for the owner removal link (optional; empty keeps the deployed value)
+#   POSTHOG_KEY, POSTHOG_HOST  environment variables for cookieless PostHog analytics (optional; empty keeps the deployed values)
 #   -y, --yes                  no confirmation prompt
 set -euo pipefail
 
@@ -67,7 +68,7 @@ while [ $# -gt 0 ]; do
     --set-github-variables) SET_VARS=1; shift ;;
     --clear-league-settings) CLEAR_LEAGUE=1; shift ;;
     -y|--yes) YES=1; shift ;;
-    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     *) die "unknown option $1" "./infra/deploy.sh --help" ;;
   esac
 done
@@ -159,15 +160,21 @@ if [ "$RUNNER" = 1 ] && [ -z "$RUNNER_IMAGE" ]; then
   else RUNNER_IMAGE="$PLACEHOLDER_IMAGE"; fi
 fi
 
-# Empty League settings keep what is already deployed, so a redeploy without them does not disable moderation.
+# Empty League and PostHog settings keep what is already deployed, so a redeploy without them does not disable
+# moderation or analytics.
 LEAGUE_ADMIN_TOKEN="${LEAGUE_ADMIN_TOKEN:-}"; LEAGUE_REMOVAL_URL="${LEAGUE_REMOVAL_URL:-}"
-if [ "$CLEAR_LEAGUE" != 1 ] && { [ -z "$LEAGUE_ADMIN_TOKEN" ] || [ -z "$LEAGUE_REMOVAL_URL" ]; }; then
+POSTHOG_KEY="${POSTHOG_KEY:-}"; POSTHOG_HOST="${POSTHOG_HOST:-}"
+if { [ "$CLEAR_LEAGUE" != 1 ] && { [ -z "$LEAGUE_ADMIN_TOKEN" ] || [ -z "$LEAGUE_REMOVAL_URL" ]; }; } || [ -z "$POSTHOG_KEY" ] || [ -z "$POSTHOG_HOST" ]; then
   existing="$(az staticwebapp appsettings list -n "$NAME" -g "$RG" -o json 2>/dev/null || true)"
-  league_setting() { printf '%s' "$existing" | python3 -c 'import json,sys
+  deployed_setting() { printf '%s' "$existing" | python3 -c 'import json,sys
 try: print((json.load(sys.stdin).get("properties") or {}).get(sys.argv[1]) or "")
 except Exception: print("")' "$1"; }
-  if [ -z "$LEAGUE_ADMIN_TOKEN" ]; then LEAGUE_ADMIN_TOKEN="$(league_setting LEAGUE_ADMIN_TOKEN)"; fi
-  if [ -z "$LEAGUE_REMOVAL_URL" ]; then LEAGUE_REMOVAL_URL="$(league_setting LEAGUE_REMOVAL_URL)"; fi
+  if [ "$CLEAR_LEAGUE" != 1 ]; then
+    if [ -z "$LEAGUE_ADMIN_TOKEN" ]; then LEAGUE_ADMIN_TOKEN="$(deployed_setting LEAGUE_ADMIN_TOKEN)"; fi
+    if [ -z "$LEAGUE_REMOVAL_URL" ]; then LEAGUE_REMOVAL_URL="$(deployed_setting LEAGUE_REMOVAL_URL)"; fi
+  fi
+  if [ -z "$POSTHOG_KEY" ]; then POSTHOG_KEY="$(deployed_setting POSTHOG_KEY)"; fi
+  if [ -z "$POSTHOG_HOST" ]; then POSTHOG_HOST="$(deployed_setting POSTHOG_HOST)"; fi
 fi
 
 deploy() { # $1 = custom domain or empty
@@ -175,6 +182,7 @@ deploy() { # $1 = custom domain or empty
     -p appName="$NAME" location="$LOCATION" swaLocation="$SWA_LOCATION" swaSku="$SKU" customDomain="$1" domainValidationMethod="$DOMAIN_VALIDATION_METHOD" \
        deployBrowserRunner="$([ "$RUNNER" = 1 ] && echo true || echo false)" runnerImage="$RUNNER_IMAGE" \
        deployerPrincipalId="$SP_OBJECT_ID" leagueAdminToken="$LEAGUE_ADMIN_TOKEN" leagueRemovalUrl="$LEAGUE_REMOVAL_URL" \
+       posthogKey="$POSTHOG_KEY" posthogHost="$POSTHOG_HOST" \
     --query properties.outputs -o json
 }
 

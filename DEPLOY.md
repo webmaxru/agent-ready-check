@@ -64,6 +64,10 @@ The store talks to the Blob REST API directly with Shared Key signing (no SDK; t
 
 Rate limiting is per function instance (in memory), so with several instances the effective limit is a multiple of `RATE_LIMIT`. That is acceptable for a free checker; a shared limiter would need a store write per request.
 
+### Analytics: PostHog in cookieless mode
+
+`POSTHOG_KEY` (the public `phc_` project token) and `POSTHOG_HOST` (for example `https://eu.i.posthog.com`) turn on browser analytics, Error Tracking and logs; without them `/assets/posthog-init.js` is a no-op and the CSP stays `'self'` only. The browser SDK runs with `cookieless_mode: 'always'`: no cookies, localStorage or sessionStorage. PostHog drops these events unless **Cookieless server hash mode** is enabled in the project settings (Web analytics). The deploy scripts and the Deploy infra workflow (repository variables `POSTHOG_KEY` and `POSTHOG_HOST`) keep the deployed values when they are not supplied.
+
 ### Browser checks: a small Container App, optional
 
 Chromium cannot run comfortably inside Functions. The three options:

@@ -23,14 +23,15 @@ import { leaguePanel, renderLeagueHtml, renderProfileHtml, renderLeagueMarkdown,
 
 export const DEFAULT_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
-function posthogScript({ key, host }) {
+/** The /assets/posthog-init.js body: a no-op without a key and host, otherwise a cookieless PostHog bootstrap. */
+export function posthogScript({ key, host }) {
   const config = JSON.stringify({ key, host });
   return `(() => {
   const { key, host } = ${config};
   if (!key || !host) {
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
       for (const name of [!key && 'POSTHOG_KEY', !host && 'POSTHOG_HOST'].filter(Boolean)) {
-        console.error(name + ' variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ' + name + ' is configured');
+        console.warn(name + ' variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ' + name + ' is configured');
       }
     }
     return;
@@ -49,6 +50,9 @@ function posthogScript({ key, host }) {
   posthog.init(key, {
     api_host: host,
     defaults: '2026-08-30',
+    // No cookies, localStorage or sessionStorage: PostHog derives an anonymous daily visitor hash on its servers.
+    // Requires "Cookieless server hash mode" in the PostHog project settings, or PostHog drops these events.
+    cookieless_mode: 'always',
     logs: { serviceName: 'agent-ready-check-web' },
     capture_exceptions: {
       capture_unhandled_errors: true,
@@ -71,7 +75,8 @@ function cspWithPosthog(csp, host) {
   const add = (value, directive, source) => value.includes(`${directive} `)
     ? value.replace(new RegExp(`(${directive}[^;]*)`), `$1 ${source}`)
     : `${value}; ${directive} ${source}`;
-  return add(add(add(csp, 'script-src', `https://${assetHost}`), 'connect-src', host), 'worker-src', 'blob:');
+  // The SDK loads from the assets host and also fetches its remote config there (/array/<key>/config).
+  return add(add(add(add(csp, 'script-src', `https://${assetHost}`), 'connect-src', host), 'connect-src', `https://${assetHost}`), 'worker-src', 'blob:');
 }
 
 const MD = 'text/markdown; charset=utf-8';
