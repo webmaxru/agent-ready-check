@@ -80,12 +80,6 @@ param leagueAdminToken string = ''
 @description('Optional URL where site owners can request removal from the League.')
 param leagueRemovalUrl string = ''
 
-@description('Public PostHog project token (phc_...) for cookieless browser analytics, Error Tracking and logs. Empty disables analytics.')
-param posthogKey string = ''
-
-@description('PostHog ingestion host, for example https://eu.i.posthog.com. Empty disables analytics.')
-param posthogHost string = ''
-
 @description('Object id of the GitHub Actions service principal (Entra app). When set, it gets Contributor on this resource group so the workflows can deploy. Needs Owner or User Access Administrator to assign.')
 param deployerPrincipalId string = ''
 
@@ -272,8 +266,6 @@ resource appSettings 'Microsoft.Web/staticSites/config@2024-04-01' = {
     SCAN_TIMEOUT_MS: '30000'
     LEAGUE_ADMIN_TOKEN: leagueAdminToken
     LEAGUE_REMOVAL_URL: leagueRemovalUrl
-    POSTHOG_KEY: posthogKey
-    POSTHOG_HOST: posthogHost
   }
 }
 

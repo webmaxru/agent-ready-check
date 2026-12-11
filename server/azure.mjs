@@ -15,6 +15,8 @@
 //   LEAGUE_ADMIN_TOKEN          bearer token for DELETE /api/league/{host} (moderation); unset disables it
 //   RATE_LIMIT, RATE_WINDOW     scans per client per window (default 10 per 600 s; per function instance)
 //   SCAN_TIMEOUT_MS             network budget per scan (default 30000; Static Web Apps ends API calls at 45 s)
+// POSTHOG_KEY and POSTHOG_HOST are not app settings on Azure: server/azure-function.mjs passes the values baked in
+// at build time from the GitHub repository variables (see scripts/build-azure.mjs).
 import { createApp } from './app.mjs';
 import { memoryRateLimiter } from './ratelimit.mjs';
 import { scan as coreScan } from '../src/core/scan.mjs';

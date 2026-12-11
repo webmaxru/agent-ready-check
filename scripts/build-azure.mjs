@@ -5,6 +5,8 @@
 //                       staticwebapp.config.json (every other path is rewritten to the managed function)
 //   api/dist/index.mjs  the managed Azure Functions app (server/azure-function.mjs + the whole checker, bundled)
 // api/package.json keeps @azure/functions as its one installed dependency (npm ci in api/ before deploying).
+// PostHog: POSTHOG_KEY and POSTHOG_HOST from the build environment (the GitHub repository variables in the deploy
+// workflow) are baked into the function bundle; Static Web Apps application settings are not used for them.
 import { build } from 'esbuild';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +17,7 @@ import { swaConfig } from './swa-config.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const BASE_URL = arg('--base-url', process.env.BASE_URL || '');
+const POSTHOG = { key: process.env.POSTHOG_KEY || '', host: process.env.POSTHOG_HOST || '' };
 const WEB = join(ROOT, 'dist/azure/web');
 const API_DIST = join(ROOT, 'api/dist');
 
@@ -54,6 +57,7 @@ const result = await build({
   metafile: true,
   logLevel: 'warning',
   plugins: [nodeExternals],
+  define: { __POSTHOG__: JSON.stringify(POSTHOG) },
   // CommonJS dependencies inside an ESM bundle still call require() for Node built-ins.
   banner: { js: "import { createRequire as __isAINativeCreateRequire } from 'node:module'; const require = __isAINativeCreateRequire(import.meta.url);" },
 });
@@ -61,3 +65,4 @@ const out = Object.values(result.metafile.outputs)[0];
 const ext = [...new Set((out.imports || []).filter((i) => i.external && !i.path.startsWith('node:')).map((i) => i.path))];
 console.log(`api/dist/index.mjs ${(out.bytes / 1024).toFixed(0)} KiB; external: ${ext.join(', ') || 'none'}`);
 console.log(`dist/azure/web: ${Object.keys(ASSETS).length} assets, index.html, staticwebapp.config.json${BASE_URL ? ` (base ${BASE_URL})` : ''}`);
+console.log(POSTHOG.key && POSTHOG.host ? `PostHog: cookieless analytics via ${POSTHOG.host}` : 'PostHog: off (POSTHOG_KEY or POSTHOG_HOST not set)');

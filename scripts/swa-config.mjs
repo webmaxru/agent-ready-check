@@ -1,7 +1,7 @@
 // staticwebapp.config.json for the Azure Static Web Apps deployment (written by scripts/build-azure.mjs).
 // https://learn.microsoft.com/en-us/azure/static-web-apps/configuration
 // - /assets/* are static files on the Static Web Apps CDN, except /assets/posthog-init.js: the function renders it
-//   from the POSTHOG_KEY/POSTHOG_HOST app settings, so it is rewritten (first match wins) and never cached.
+//   from the POSTHOG_KEY/POSTHOG_HOST build-time values, so it is rewritten (first match wins) and never cached.
 // - /api/* goes to the managed function as usual (the API route prefix is fixed at /api).
 // - Every other path is rewritten to the function at /api/__site, which reads the visitor's address from the
 //   x-ms-original-url header and answers with the same app as on Node (pages, Markdown negotiation, /mcp,
