@@ -94,6 +94,8 @@ test('webmcp.tool-count: Lighthouse warns above 40', async () => {
 test('webmcp.descriptions: verb-first, length and duplicates', async () => {
   const r = { '/': page('<p>x</p>') };
   assert.equal((await run('webmcp.descriptions', r, bd([tool()]))).status, 'pass');
+  const prepare = tool({ name: 'prepare_quote', description: 'Prepare a quote for a cabin before booking it.' });
+  assert.equal((await run('webmcp.descriptions', r, bd([prepare]))).status, 'pass');
   const dup = [tool({ name: 'a_x' }), tool({ name: 'b_x' })];
   assert.equal((await run('webmcp.descriptions', r, bd(dup))).status, 'warn');
   const noVerb = await run('webmcp.descriptions', r, bd([tool({ description: 'This tool is for cabins and their details.' })]));
