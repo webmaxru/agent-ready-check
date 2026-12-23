@@ -229,4 +229,9 @@ if (cele) {
   if (url.searchParams.has('joined') || url.searchParams.has('updated')) { url.searchParams.delete('joined'); url.searchParams.delete('updated'); history.replaceState(null, '', url); }
 }
 for (const el of document.querySelectorAll('[data-count]')) if (!el.closest('[data-celebrate]')) countUp(el);
+for (const form of document.querySelectorAll('form.join')) {
+  form.addEventListener('submit', () => {
+    try { window.posthog?.capture?.('league_submission_started'); } catch {}
+  });
+}
 `;
