@@ -70,6 +70,18 @@ test('api.problem-json: problem+json passes, HTML 404 fails, plain JSON warns', 
   assert.equal((await mockSite(j).run('api.problem-json')).status, 'warn');
 });
 
+test('api.problem-json prefers problem details and shares one error probe with api.ratelimit', async () => {
+  const routes = good();
+  const path = '/api/v1/is-ai-native-unknown-route';
+  const problem = routes[path];
+  routes[path] = ({ headers }) => headers.accept === 'application/problem+json, application/json;q=0.9'
+    ? problem : json({ error: 'Not found' }, {}, 404);
+  const site = mockSite(routes);
+  const report = await site.scan({ only: ['api.problem-json', 'api.ratelimit'] });
+  assert.deepEqual(report.checks.map((c) => c.status), ['pass', 'pass']);
+  assert.equal(site.calls.filter((c) => c.url === O + path).length, 1);
+});
+
 test('api.ratelimit reads draft-11 fields; legacy X-RateLimit warns; none fails', async () => {
   assert.equal((await mockSite(good()).run('api.ratelimit')).status, 'pass');
   const l = good(); l['/api/v1/cabins'] = json([], { 'x-ratelimit-limit': '60' }); l['/api/v1/is-ai-native-unknown-route'] = json({}, {}, 404);

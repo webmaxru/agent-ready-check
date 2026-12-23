@@ -5,6 +5,8 @@ import { parseLinkset } from '../core/parse/linkset.mjs';
 import { validateOpenApi, operations } from '../core/parse/openapi.mjs';
 
 const LINKSET_RE = /^application\/linkset\+json/i;
+// Keep the two checks on one memoized probe, with plain JSON as the fallback.
+const ERROR_ACCEPT = 'application/problem+json, application/json;q=0.9';
 const pct = (n, d) => (d ? Math.round((100 * n) / d) : 0);
 
 /** RFC 9745: Deprecation is a structured-field Date: "@" followed by integer seconds. */
@@ -146,12 +148,12 @@ export default {
     why: 'When a call fails, an agent needs a machine-readable reason to recover. RFC 9457 problem details give it a type, title and status instead of an HTML error page (book chapter 7).',
     fix: {
       snippet: 'HTTP/1.1 404 Not Found\nContent-Type: application/problem+json\n\n{ "type": "https://example.com/problems/not-found", "title": "No item with that id", "status": 404, "detail": "Item 42 does not exist." }',
-      prompt: 'Make every API error (4xx and 5xx, including unknown routes) answer with Content-Type application/problem+json and a JSON body with type, title, status and detail (RFC 9457). Verify with: curl -i https://<site>/api/does-not-exist',
+      prompt: `When the client requests problem details, return application/problem+json for API errors (4xx and 5xx, including unknown routes) with type, title, status and detail (RFC 9457). Verify with curl -i -H "Accept: ${ERROR_ACCEPT}" https://<site>/api/does-not-exist`,
     },
     async run(ctx) {
       const base = await apiBase(ctx);
       const url = new URL('is-ai-native-unknown-route', base.url).href;
-      const ex = await ctx.fetch(url, { accept: 'application/json, application/problem+json;q=0.9', purpose: 'api error probe' });
+      const ex = await ctx.fetch(url, { accept: ERROR_ACCEPT, purpose: 'api error probe' });
       const details = { probe: url, base: base.source, status: ex.status, contentType: ex.contentType };
       if (ex.error) return warn(`The API error probe (${url}) failed: ${ex.error}.`, { evidence: [ex], details });
       if (ex.ok) return warn(`An unknown API route (${new URL(url).pathname}) answered HTTP ${ex.status} instead of an error, so agents cannot tell a typo from a result.`, { evidence: [ex], details });
@@ -178,7 +180,7 @@ export default {
       const api = await apiSignals(ctx);
       const sample = await apiSample(ctx);
       const base = await apiBase(ctx);
-      const probe = await ctx.fetch(new URL('is-ai-native-unknown-route', base.url).href, { accept: 'application/json, application/problem+json;q=0.9', purpose: 'api error probe' });
+      const probe = await ctx.fetch(new URL('is-ai-native-unknown-route', base.url).href, { accept: ERROR_ACCEPT, purpose: 'api error probe' });
       const exs = [sample?.ex, probe, api.openapi?.ex].filter((e) => e && !e.error);
       const found = exs.map((e) => ({ e, r: parseRateLimit(e.headers) }));
       const std = found.find((f) => f.r.policy || f.r.limit);
