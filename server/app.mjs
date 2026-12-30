@@ -49,10 +49,19 @@ export function posthogScript({ key, host }) {
   window.posthog = posthog;
   posthog.init(key, {
     api_host: host,
+    // Behind the yes.salnikov.no reverse proxy, toolbar/app links still need the EU app origin.
+    ui_host: 'https://eu.posthog.com',
     defaults: '2026-08-30',
     // No cookies, localStorage or sessionStorage: PostHog derives an anonymous daily visitor hash on its servers.
     // Requires "Cookieless server hash mode" in the PostHog project settings, or PostHog drops these events.
     cookieless_mode: 'always',
+    // No session recording, ever: analytics is pageviews + named scan events only.
+    disable_session_recording: true,
+    // Autocapture clicks only, element text/attributes masked: scanned URLs typed
+    // into the checker must never reach PostHog as autocapture text/attributes.
+    autocapture: { dom_event_allowlist: ['click'] },
+    mask_all_text: true,
+    mask_all_element_attributes: true,
     logs: { serviceName: 'agent-ready-check-web' },
     capture_exceptions: {
       capture_unhandled_errors: true,
