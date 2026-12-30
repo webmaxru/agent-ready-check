@@ -51,7 +51,7 @@ async function remoteBrowser(url, env, timeoutMs) {
 
 /**
  * @param {Record<string,string|undefined>} env  process.env in Azure
- * @param {{store?:object, resolve?:Function}} [o]  tests inject a store and a DNS resolver
+ * @param {{store?:object, resolve?:Function, transport?:Function}} [o]  tests inject a store, DNS resolver and network transport
  * @returns {(request: Request) => Promise<Response>}
  */
 export function createAzureHandler(env = {}, o = {}) {
@@ -71,16 +71,28 @@ export function createAzureHandler(env = {}, o = {}) {
   let selfHost = null;
   try { selfHost = env.BASE_URL ? new URL(env.BASE_URL).host : null; } catch { selfHost = null; }
   let app = null;
-  const selfTransport = async (o) => {
-    if (!app || !selfHost || o.url.host !== selfHost) return transport(o);
+  const networkTransport = o.transport || transport;
+  const selfTransport = async (req) => {
+    if (!app || !selfHost || req.url.host !== selfHost) return networkTransport(req);
+    // The http->https redirect is a Static Web Apps edge behaviour the function never sees, so that
+    // one probe goes over the real network (the edge answers 301 before any function runs, so there
+    // is no loopback into this handler). Synthesising the redirect here would let the self-scan pass
+    // even if the edge stopped redirecting.
+    if (req.url.protocol === 'http:') return networkTransport(req);
     const t0 = Date.now();
-    const headers = { ...o.headers };
-    delete headers['accept-encoding']; // in-process answers are plain bytes, never a gzip stream
-    const res = await app.fetch(new Request(o.url.href, { method: o.method, headers, body: o.body, redirect: 'manual' }));
+    const headers = { ...req.headers };
+    const res = await app.fetch(new Request(req.url.href, { method: req.method, headers, body: req.body, redirect: 'manual' }));
     const hdrs = {}; res.headers.forEach((v, k) => { hdrs[k] = v; });
-    delete hdrs['content-encoding'];
-    let body = new Uint8Array(o.method === 'HEAD' || !res.body ? 0 : await res.arrayBuffer());
-    const truncated = body.byteLength > o.maxBytes; if (truncated) body = body.subarray(0, o.maxBytes);
+    let body = new Uint8Array(req.method === 'HEAD' || !res.body ? 0 : await res.arrayBuffer());
+    // The app's gzip middleware really compresses (as it does for external clients through the edge);
+    // keep the Content-Encoding header as evidence and decompress the body for the checker, exactly
+    // like the Node network transport does.
+    const enc = hdrs['content-encoding'] || '';
+    if (body.byteLength && /gzip|deflate/.test(enc)) {
+      const { gunzipSync, inflateSync } = await import('node:zlib');
+      body = /gzip/.test(enc) ? gunzipSync(body) : inflateSync(body);
+    }
+    const truncated = body.byteLength > req.maxBytes; if (truncated) body = body.subarray(0, req.maxBytes);
     return { status: res.status, headers: hdrs, body, truncated, ttfb: Date.now() - t0 };
   };
   app = createApp({
