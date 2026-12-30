@@ -60,6 +60,11 @@ test('PostHog bootstrap runs cookieless and the CSP allows only its hosts when c
   const js = await r.text();
   assert.match(js, /"key":"phc_test"/);
   assert.match(js, /cookieless_mode: 'always'/);
+  assert.match(js, /ui_host: 'https:\/\/eu\.posthog\.com'/);
+  assert.match(js, /disable_session_recording: true/);
+  assert.match(js, /autocapture: \{ dom_event_allowlist: \['click'\] \}/);
+  assert.match(js, /mask_all_text: true/);
+  assert.match(js, /mask_all_element_attributes: true/);
   const csp = (await get(app, '/')).headers.get('content-security-policy');
   assert.match(csp, /script-src 'self' https:\/\/eu-assets\.i\.posthog\.com;/);
   assert.match(csp, /connect-src 'self' https:\/\/eu\.i\.posthog\.com https:\/\/eu-assets\.i\.posthog\.com;/);
