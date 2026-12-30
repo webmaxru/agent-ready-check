@@ -3,6 +3,7 @@
 // and a Markdown alternate. No inline scripts or styles (the CSP allows only 'self').
 import { esc } from './markdown.mjs';
 import { SITE } from '../src/agent-files/site.mjs';
+import { RELATED } from '../src/report/links.mjs';
 
 export function jsonLdData(base, { name, description, path }) {
   return {
@@ -64,6 +65,7 @@ ${body}
 </main>
 <footer class="site">
 <p>${esc(SITE.name)} ${esc(SITE.version)}, MIT licensed. Based on the book <cite>${esc(SITE.book)}</cite> by ${esc(SITE.author)} and its <a href="${SITE.demos}">demos</a>. <a href="/privacy">Privacy</a>. <a href="/llms.txt">llms.txt</a>.</p>
+<p>Also by ${esc(SITE.author)}: <a href="${esc(RELATED.webmcpBook.site)}"><cite>${esc(RELATED.webmcpBook.title)}</cite></a>, the WebMCP book (free online; <a href="${esc(RELATED.webmcpBook.gumroad)}">PDF and EPUB on Gumroad</a>), and <a href="${esc(RELATED.skills.url)}">${esc(RELATED.skills.name)}</a>, agent skills for AI-native development.</p>
 </footer>
 </body>
 </html>
