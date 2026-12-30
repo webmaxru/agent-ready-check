@@ -136,7 +136,13 @@ test('the Azure handler renders the cookieless PostHog bootstrap from the build-
 });
 
 test('a self-scan on Azure answers its own MCP probe in-process instead of looping back (was HTTP 500)', async () => {
-  const handle = createAzureHandler({ BASE_URL: 'https://example.com', SCAN_TIMEOUT_MS: '30000' }, { store: memoryStore(), resolve: async () => ['93.184.216.34'] });
+  // The http->https probe is the one self request sent over the network (SWA edge behaviour);
+  // inject that edge answer so the unit test stays offline.
+  const edge = async (req) => {
+    assert.equal(req.url.protocol, 'http:');
+    return { status: 301, headers: { location: 'https://example.com/' }, body: new Uint8Array(0), truncated: false, ttfb: 1 };
+  };
+  const handle = createAzureHandler({ BASE_URL: 'https://example.com', SCAN_TIMEOUT_MS: '30000' }, { store: memoryStore(), resolve: async () => ['93.184.216.34'], transport: edge });
   const res = await handle(new Request('https://example.com/api/scan', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ url: 'https://example.com' }),
@@ -147,4 +153,10 @@ test('a self-scan on Azure answers its own MCP probe in-process instead of loopi
   assert.equal(endpoint.status, 'pass', endpoint.message);
   assert.equal(report.checks.find((c) => c.id === 'mcp.tools-list').status, 'pass');
   assert.equal(report.score_cap, null);
+  // Edge-fidelity regressions: the in-process dispatch must not hide the real http->https
+  // redirect or the app's gzip compression from the self-scan (both failed at 96/100).
+  const https = report.checks.find((c) => c.id === 'security.https');
+  assert.equal(https.status, 'pass', https.message);
+  const compression = report.checks.find((c) => c.id === 'performance.compression');
+  assert.equal(compression.status, 'pass', compression.message);
 });
