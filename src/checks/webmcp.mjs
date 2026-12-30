@@ -11,7 +11,7 @@ export const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 const REGISTER = /\bmodelContext\b[\s\S]{0,300}?\b(registerTool|provideContext)\s*\(|\b(registerTool|provideContext)\s*\(\s*\{[\s\S]{0,400}?\binputSchema\b/;
 const FIELD_SEL = 'input, select, textarea';
 const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image']);
-const VERBS = new Set(['search', 'find', 'get', 'list', 'check', 'create', 'book', 'start', 'update', 'cancel', 'delete', 'contact', 'plan', 'send',
+const VERBS = new Set(['search', 'find', 'get', 'list', 'check', 'create', 'book', 'prepare', 'start', 'update', 'cancel', 'delete', 'contact', 'plan', 'send',
   'look', 'return', 'fetch', 'read', 'show', 'view', 'add', 'remove', 'submit', 'subscribe', 'compare', 'calculate', 'open', 'buy', 'order', 'pay',
   'reserve', 'schedule', 'track', 'generate', 'convert', 'translate', 'scan', 'explain', 'describe', 'ask', 'answer', 'filter', 'sort', 'load',
   'save', 'upload', 'download', 'register', 'sign', 'log', 'request', 'query', 'select', 'choose', 'set', 'change', 'edit', 'write', 'post',
