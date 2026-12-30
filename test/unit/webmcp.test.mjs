@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mockSite, html, text } from '../helpers/mock-site.mjs';
-import { decodeOriginTrial, lintDeclarative, lintSchema } from '../../src/checks/webmcp.mjs';
+import { decodeOriginTrial, lintDeclarative, lintSchema, scanWebmcpScript, WEBMCP_API_NOTE } from '../../src/checks/webmcp.mjs';
+import { mergeWebmcpTools } from '../../src/browser/collect.mjs';
+import { readFileSync } from 'node:fs';
 import { parseDocument } from '../../src/core/html.mjs';
 
 const page = (body, head = '') => html(`<!doctype html><html lang="en"><head><title>T</title>${head}</head><body><main>${body}</main></body></html>`);
@@ -124,4 +126,118 @@ test('webmcp.origin-trial: decodes the token and checks feature, origin and expi
   assert.equal((await run('webmcp.origin-trial', { '/': page(form, `<meta http-equiv="Origin-Trial" content="${other}">`) })).status, 'warn');
   assert.equal((await run('webmcp.origin-trial', { '/': page(form) })).status, 'info');
   assert.equal((await run('webmcp.origin-trial', { '/': page('<p>x</p>') })).status, 'neutral');
+});
+
+
+const specifiedTool = (o = {}) => tool({
+  api: 'toolManager', apis: ['toolManager'], naturalLanguageProperties: true, hasExecute: true,
+  outputSchema: { type: 'object', properties: { name: { type: 'string' } } },
+  annotations: { effectHint: 'none', outputTrustHint: 'trusted' }, ...o,
+});
+const bdSurfaces = (tools, surfaces) => ({ ok: true, renderedHtml: '', webmcp: { supported: surfaces.modelContext || surfaces.toolManager, surfaces, tools, error: null } });
+
+test('scanWebmcpScript: specified, current, transition and consumer-only usage', () => {
+  const spec = scanWebmcpScript("await window.toolManager.registerTool({ name: 'get_x', execute, naturalLanguageProperties: { description: 'Get x', inputSchema: {}, outputSchema: {} } })");
+  assert.deepEqual([spec.registers, spec.api, spec.naturalLanguageProperties], [true, 'toolManager', true]);
+  const cur = scanWebmcpScript("document.modelContext.registerTool({ name: 'get_x', description: 'Get x', inputSchema: {}, execute })");
+  assert.deepEqual([cur.registers, cur.api, cur.naturalLanguageProperties], [true, 'modelContext', false]);
+  const both = scanWebmcpScript("if (window.toolManager) window.toolManager.registerTool(t); else document.modelContext.registerTool(u);");
+  assert.equal(both.api, 'both');
+  const consumer = scanWebmcpScript('const src = new ToolSource(iframe.contentWindow); const [tool] = src.tools; await tool.execute({ q: 1 });');
+  assert.deepEqual([consumer.registers, consumer.toolSource, consumer.toolExecute], [false, true, true]);
+  assert.equal(scanWebmcpScript('console.log("hello")').registers, false);
+  assert.match(WEBMCP_API_NOTE, /one evolving specification/);
+  assert.doesNotMatch(WEBMCP_API_NOTE, /two shapes|dual/i);
+});
+
+test('webmcp.tools: static specified registration passes and names the surface + fallback', async () => {
+  const js = "window.toolManager.registerTool({ name: 'get_product', execute, naturalLanguageProperties: { description: 'Get one product', inputSchema: {}, outputSchema: {} } })";
+  const r = await run('webmcp.tools', { '/': page(`<script>${js}</script>`) });
+  assert.equal(r.status, 'pass');
+  assert.match(r.message, /specified window\.toolManager/);
+  assert.match(r.message, /document\.modelContext fallback/);
+  assert.equal(r.details.api.toolManager, true);
+  assert.match(r.details.apiNote, /naturalLanguageProperties/);
+  assert.match(r.details.apiNote, /tool\.execute\(input\)/);
+});
+
+test('webmcp.tools: static current registration passes with the migration path, not a failure', async () => {
+  const r = await run('webmcp.tools', { '/': page('<script>document.modelContext.registerTool({ name: "get_x", description: "Get x", inputSchema: {}, execute })</script>') });
+  assert.equal(r.status, 'pass');
+  assert.match(r.message, /current origin-trial document\.modelContext/);
+  assert.match(r.message, /migration to the specified window\.toolManager/);
+  assert.equal(r.compat.status, 'pass');
+});
+
+test('webmcp.tools: specified registration without naturalLanguageProperties warns (agent cannot see it)', async () => {
+  const r = await run('webmcp.tools', { '/': page('<script>window.toolManager.registerTool({ name: "get_x", execute })</script>') });
+  assert.equal(r.status, 'warn');
+  assert.match(r.message, /no naturalLanguageProperties/);
+  assert.match(r.message, /browser agent cannot see/);
+});
+
+test('webmcp.tools: ToolSource/tool.execute consumer use alone does not count as exposing tools', async () => {
+  const r = await run('webmcp.tools', { '/': page('<script>const s = new ToolSource(window); s.tools[0].execute({});</script>') });
+  assert.equal(r.status, 'fail');
+  assert.equal(r.compat.status, 'fail');
+  assert.match(r.message, /consumer side \(ToolSource\/tool\.execute\)/);
+  assert.equal(r.details.api.toolExecute, true);
+});
+
+test('webmcp.tools: browser specified tools pass; no-naturalLanguageProperties tools warn', async () => {
+  const r = { '/': page('<p>x</p>') };
+  const ok = await run('webmcp.tools', r, bdSurfaces([specifiedTool()], { modelContext: false, toolManager: true, toolSource: true }));
+  assert.equal(ok.status, 'pass');
+  assert.match(ok.message, /specified window\.toolManager/);
+  assert.equal(ok.details.tools[0].hasExecute, true);
+  const hidden = await run('webmcp.tools', r, bdSurfaces([specifiedTool({ description: null, inputSchema: null, outputSchema: null, naturalLanguageProperties: false })], { modelContext: false, toolManager: true, toolSource: true }));
+  assert.equal(hidden.status, 'warn');
+  assert.match(hidden.message, /no naturalLanguageProperties/);
+});
+
+test('webmcp.tools: page on one surface, browser exposing the other, warns with the fallback fix', async () => {
+  const r = await run('webmcp.tools', { '/': page('<script>document.modelContext.registerTool({ name: "get_x", description: "Get x", inputSchema: {}, execute })</script>') },
+    bdSurfaces([], { modelContext: false, toolManager: true, toolSource: true }));
+  assert.equal(r.status, 'warn');
+  assert.match(r.message, /other surface of the same evolving spec/);
+});
+
+test('mergeWebmcpTools: same tool on both surfaces is counted once, specified fields win', () => {
+  const merged = mergeWebmcpTools(
+    [{ name: 'get_x', description: 'Get x', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }, { name: 'only_current', description: 'Get y' }],
+    [{ name: 'get_x', description: 'Get x', inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, annotations: { effectHint: 'none' }, naturalLanguageProperties: true, hasExecute: true }],
+  );
+  assert.equal(merged.length, 2);
+  assert.deepEqual(merged[0].apis, ['modelContext', 'toolManager']);
+  assert.equal(merged[0].api, 'toolManager');
+  assert.equal(merged[0].hasExecute, true);
+  assert.equal(merged[1].api, 'modelContext');
+});
+
+test('webmcp.tool-schemas + annotations + descriptions understand the specified surface', async () => {
+  const r = { '/': page('<p>x</p>') };
+  const surfaces = { modelContext: false, toolManager: true, toolSource: true };
+  assert.equal((await run('webmcp.tool-schemas', r, bdSurfaces([specifiedTool()], surfaces))).status, 'pass');
+  const noOutput = await run('webmcp.tool-schemas', r, bdSurfaces([specifiedTool({ outputSchema: null })], surfaces));
+  assert.equal(noOutput.status, 'warn');
+  assert.match(noOutput.message, /outputSchema/);
+  // Nested naturalLanguageProperties shape (not flattened by the collector) is understood too.
+  assert.equal(lintSchema({ name: 'get_x', naturalLanguageProperties: { description: 'Get x', inputSchema: { type: 'object', properties: {} }, outputSchema: { type: 'object' } } }).warnings.length, 0);
+  assert.equal((await run('webmcp.annotations', r, bdSurfaces([specifiedTool(), specifiedTool({ name: 'book_cabin', annotations: { effectHint: 'consequential' } })], surfaces))).status, 'pass');
+  assert.equal((await run('webmcp.annotations', r, bdSurfaces([specifiedTool({ name: 'cancel_booking' })], surfaces))).status, 'fail');
+  assert.equal((await run('webmcp.annotations', r, bdSurfaces([specifiedTool({ name: 'search_cabins', annotations: { effectHint: 'modifies' } })], surfaces))).status, 'warn');
+  const noNlp = await run('webmcp.descriptions', r, bdSurfaces([specifiedTool({ description: null, naturalLanguageProperties: false })], surfaces));
+  assert.equal(noNlp.status, 'fail');
+  assert.match(noNlp.message, /naturalLanguageProperties/);
+});
+
+test('catalog webmcp entries describe one evolving spec with both surfaces', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../src/catalog.json', import.meta.url), 'utf8'));
+  assert.match(catalog.standards.webmcp.status, /one evolving specification/);
+  assert.match(catalog.standards.webmcp.status, /window\.toolManager/);
+  assert.match(catalog.standards.webmcp.status, /Google Chrome and Microsoft Edge/);
+  const tools = catalog.checks.find((c) => c.id === 'webmcp.tools');
+  assert.match(tools.test, /ToolSource\(window\)\.tools/);
+  assert.match(tools.test, /migration path/);
+  for (const c of catalog.checks.filter((c) => c.layer === 'webmcp')) assert.doesNotMatch(JSON.stringify(c), /two shapes|dual-shape/i);
 });

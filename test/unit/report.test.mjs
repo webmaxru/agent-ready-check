@@ -109,9 +109,11 @@ test('home page: real GET form, declarative scan_site tool, landmarks', () => {
 });
 
 test('links and assets', () => {
-  assert.equal(chapterLink(9), 'https://github.com/webmaxru/agent-ready-web-demos/tree/main/nordlys-cabins/layers/09-webmcp');
-  assert.equal(chapterLink(3), 'https://github.com/webmaxru/agent-ready-web-demos/tree/main/chapters/03-how-agents-see-a-page');
-  assert.equal(chapterLink(1), 'https://github.com/webmaxru/agent-ready-web-demos');
+  // The demos repo is not public (404 anonymously): chapters are named, not linked, and no report
+  // or home page may carry the dead URL.
+  assert.equal(chapterLink(9), null);
+  assert.equal(chapterLink(1), null);
+  assert.ok(!renderHomeHtml({ baseUrl: 'https://check.example' }).includes('agent-ready-web-demos'));
   assert.equal(reportLinks('https://x.example/', 'a b').html, 'https://x.example/r/a%20b');
   assert.deepEqual(Object.keys(ASSETS).sort(), ['/assets/app.css', '/assets/app.js', '/assets/favicon.svg', '/assets/fonts/silkscreen-400.woff2', '/assets/fonts/silkscreen-700.woff2', '/assets/league.js']);
   for (const f of ['/assets/fonts/silkscreen-400.woff2', '/assets/fonts/silkscreen-700.woff2']) {

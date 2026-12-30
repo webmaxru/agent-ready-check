@@ -323,3 +323,11 @@ test('health endpoint', async () => {
   assert.equal(j.status, 'ok');
   assert.equal(j.store, 'memory');
 });
+
+test('POST /mcp is never gzip-compressed, even when the client accepts it', async () => {
+  const { app } = makeApp();
+  const r = await post(app, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'accept-encoding': 'gzip, deflate, br' });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-encoding'), null);
+  assert.ok((await r.json()).result.tools.some((t) => t.name === 'scan_site'));
+});

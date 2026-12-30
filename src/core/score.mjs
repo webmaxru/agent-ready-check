@@ -18,10 +18,35 @@ export function layerScores(layers, results) {
   });
 }
 
-export function overallScore(layers) {
+// An interface the site advertises (an MCP server card pointing at an endpoint) that does not answer is
+// worse than no interface: agents are sent to a dead door. The weighted layers alone let a site score
+// 95 "Agent-ready" with its advertised MCP endpoint returning HTTP 500 (the MCP layer weighs only 1),
+// so an advertised-but-broken MCP interface caps the overall score below "Mostly ready" (70).
+// A merely probed conventional /mcp path (no server card) is not advertised and does not cap.
+export const BROKEN_INTERFACE_CAP = 69;
+
+export function scoreCap(results = []) {
+  const by = new Map((results || []).map((r) => [r.id, r]));
+  const card = by.get('mcp.server-card');
+  const endpoint = by.get('mcp.endpoint');
+  const advertised = card?.status === 'pass' || /^server card/.test(endpoint?.details?.source || '');
+  if (!advertised) return null;
+  if (endpoint?.status === 'fail') {
+    return { cap: BROKEN_INTERFACE_CAP, check: 'mcp.endpoint', reason: 'The site advertises an MCP server (server card) but the endpoint does not answer server/discover or initialize, so the overall score is capped.' };
+  }
+  const tools = by.get('mcp.tools-list');
+  if (tools?.status === 'fail') {
+    return { cap: BROKEN_INTERFACE_CAP, check: 'mcp.tools-list', reason: 'The site advertises an MCP server (server card) but tools/list fails, so the overall score is capped.' };
+  }
+  return null;
+}
+
+export function overallScore(layers, results = []) {
   const a = layers.filter((l) => l.applicable);
   const w = a.reduce((s, l) => s + l.weight, 0);
-  return w ? Math.round(a.reduce((s, l) => s + l.weight * l.score, 0) / w) : 0;
+  const raw = w ? Math.round(a.reduce((s, l) => s + l.weight * l.score, 0) / w) : 0;
+  const cap = scoreCap(results);
+  return cap ? Math.min(raw, cap.cap) : raw;
 }
 
 // ---- isitagentready compatibility (rules from https://isitagentready.com/llms-full.txt, read 3 Nov 2026)

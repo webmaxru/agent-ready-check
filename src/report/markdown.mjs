@@ -29,6 +29,7 @@ export function renderReportMarkdown(report, { baseUrl = '', reportId, format = 
   const out = [];
   out.push(`# Agent-readiness report: ${mdText(report.final_url || report.url)}`, '');
   out.push(`- AI-Native score: **${report.score}/100**`);
+  if (report.score_cap) out.push(`- Score capped at ${report.score_cap.cap}: ${mdText(report.score_cap.reason)}`);
   if (iia) out.push(`- isitagentready-compatible level: **${iia.level} (${mdText(iia.level_name)})**${iia.next_level ? `; next: Level ${iia.next_level.target} needs ${iia.next_level.requirements.map(mdText).join(', ')}` : ''}`);
   if (lh) out.push(`- Lighthouse Agentic view: ${lh.score === null ? 'not scored' : `${Math.round(lh.score * 100)}%`} (${lh.passed} of ${lh.scored} scored audits pass)`);
   out.push(`- Scanned ${mdText(report.scanned_at)} in ${Math.round((report.duration_ms || 0) / 100) / 10} s, ${report.requests} requests, ${report.mode?.browser ? 'with a real browser' : 'without a browser (browser-only checks skipped)'}`);
@@ -70,14 +71,14 @@ export function renderReportMarkdown(report, { baseUrl = '', reportId, format = 
     for (const c of cs) {
       const std = c.standard || {};
       out.push(`- **${STATUS_LABEL[c.status] || c.status}** \`${c.id}\` ${mdText(c.title)}: ${mdText(c.message)}`);
-      out.push(`  Standard: ${mdText(std.name || std.key)} (${mdText(std.status || '')}${std.date ? `, ${mdText(std.date)}` : ''}; ${MATURITY_LABEL[std.maturity]?.label || 'n/a'}). Book: [${mdText(chapterLabel(c.chapter))}](${chapterLink(c.chapter)}).${c.heuristic ? ' Threshold is this checker\'s heuristic.' : ''}`);
+      out.push(`  Standard: ${mdText(std.name || std.key)} (${mdText(std.status || '')}${std.date ? `, ${mdText(std.date)}` : ''}; ${MATURITY_LABEL[std.maturity]?.label || 'n/a'}). Book: ${chapterLink(c.chapter) ? `[${mdText(chapterLabel(c.chapter))}](${chapterLink(c.chapter)})` : mdText(chapterLabel(c.chapter))}.${c.heuristic ? ' Threshold is this checker\'s heuristic.' : ''}`);
       if (c.compat) out.push(`  isitagentready rule: ${c.compat.status}, ${mdText(c.compat.message)}`);
       if ((c.status === 'fail' || c.status === 'warn') && c.fix?.prompt) out.push(`  Fix prompt: ${mdText(c.fix.prompt)}`);
     }
     out.push('');
   }
   if (L.badge) out.push('## Badge', '', mdFence(`[![AI-Native score](${L.badge})](${L.html || L.rescan})`, 'markdown'), '');
-  out.push(`---`, `Checks and fixes are based on the book *${BOOK.title}* by ${BOOK.author} and its demos (${BOOK.demos}).`, `For WebMCP in depth, see *${RELATED.webmcpBook.title}* (${RELATED.webmcpBook.site}; PDF and EPUB on Gumroad: ${RELATED.webmcpBook.gumroad}). Agent skills: ${RELATED.skills.url}.`, '');
+  out.push(`---`, `Checks and fixes are based on the book *${BOOK.title}* by ${BOOK.author} and its demos${BOOK.demos ? ` (${BOOK.demos})` : ''}.`, `For WebMCP in depth, see *${RELATED.webmcpBook.title}* (${RELATED.webmcpBook.site}; PDF and EPUB on Gumroad: ${RELATED.webmcpBook.gumroad}). Agent skills: ${RELATED.skills.url}.`, '');
   return out.join('\n');
 }
 
@@ -96,7 +97,7 @@ export function renderFixPrompts(report, { baseUrl = '', reportId } = {}) {
     if (c.fix?.hint) out.push(`Site-specific hint: ${mdText(c.fix.hint)}`, '');
     if (c.fix?.snippet) out.push('Example:', '', mdFence(c.fix.snippet), '');
     const std = c.standard || {};
-    if (std.url) out.push(`Reference: ${std.url} (${mdText(std.status || '')}) and ${chapterLink(c.chapter)}`, '');
+    if (std.url) out.push(`Reference: ${std.url} (${mdText(std.status || '')})${chapterLink(c.chapter) ? ` and ${chapterLink(c.chapter)}` : ''}`, '');
   });
   const res = resourceLines(todo);
   if (res.length) out.push('## Resources', '', ...res, '');

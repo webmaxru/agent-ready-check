@@ -15,8 +15,12 @@ export function transport({ method, url, headers, body, timeoutMs, maxBytes, add
     const mod = url.protocol === 'https:' ? https : http;
     const t0 = Date.now();
     let ttfb = 0;
+    // Send Content-Length with a body: chunked POSTs are mishandled by some proxies and serverless
+    // front doors (the Azure Static Web Apps rewrite answered our own MCP probe with HTTP 500).
+    const hdrs = body && !Object.keys(headers || {}).some((k) => k.toLowerCase() === 'content-length')
+      ? { ...headers, 'content-length': Buffer.byteLength(body) } : headers;
     const req = mod.request(url, {
-      method, headers, timeout: timeoutMs,
+      method, headers: hdrs, timeout: timeoutMs,
       // Pin the connection to the checked address; keep SNI/Host as the hostname.
       lookup: address ? (hostname, opts, cb) => {
         const family = address.includes(':') ? 6 : 4;

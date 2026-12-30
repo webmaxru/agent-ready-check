@@ -1,5 +1,5 @@
 {
- "version": "0.2.0",
+ "version": "0.3.0",
  "checked": "2026-11-02",
  "standards": {
   "html": {
@@ -302,9 +302,9 @@
   "webmcp": {
    "name": "WebMCP",
    "body": "W3C Web Machine Learning CG",
-   "version": "Draft 2026-11-02",
-   "date": "2026-11-02",
-   "status": "W3C CG draft, Chrome origin trial",
+   "version": "Draft (checked 2026-12-30)",
+   "date": "2026-12-30",
+   "status": "W3C CG draft, one evolving specification: document.modelContext in origin trials in Google Chrome and Microsoft Edge; specified surface window.toolManager.registerTool with naturalLanguageProperties, ToolSource discovery and tool.execute()",
    "maturity": "draft",
    "url": "https://webmachinelearning.github.io/webmcp/"
   },
@@ -522,7 +522,7 @@
    "date": "2026-11-02",
    "status": "Book recommendation (opinion, sourced per chapter)",
    "maturity": "guidance",
-   "url": "https://github.com/webmaxru/agent-ready-web-demos"
+   "url": "https://webmcp.salnikov.no"
   }
  },
  "layers": [
@@ -571,7 +571,7 @@
   {
    "id": "webmcp",
    "name": "WebMCP",
-   "summary": "Declarative and imperative tools found in a real browser",
+   "summary": "Declarative and imperative tools found in a real browser, on the current document.modelContext surface and the specified window.toolManager surface of the one evolving spec",
    "weight": 1,
    "chapters": "9,10"
   },
@@ -1616,7 +1616,7 @@
    "severity": 2,
    "standard": "webmcp",
    "chapter": 9,
-   "test": "Browser with WebMCPTesting: document.modelContext.getTools(); static fallback finds registerTool calls and <form toolname> (isitagentready rule)",
+   "test": "Browser with WebMCPTesting: document.modelContext.getTools() (current origin-trial surface) and ToolSource(window).tools for window.toolManager registrations (specified surface), merged by name; static fallback finds registerTool calls on either surface (incl. naturalLanguageProperties, ToolSource/tool.execute consumer use) and <form toolname> (isitagentready rule); finding names the surface used and the migration path",
    "roles": "dev,pm",
    "iia": "webMcp",
    "lh": "webmcp-registered-tools",
@@ -1661,7 +1661,7 @@
    "severity": 2,
    "standard": "webmcp",
    "chapter": 9,
-   "test": "Each registered tool: inputSchema is a JSON Schema object, required subset of properties, outputSchema valid if given",
+   "test": "Each registered tool: inputSchema is a JSON Schema object, required subset of properties; outputSchema valid if given and required under naturalLanguageProperties on the specified window.toolManager surface; a toolManager tool without naturalLanguageProperties is flagged as invisible to the browser agent",
    "roles": "dev",
    "iia": null,
    "lh": null,
@@ -1676,7 +1676,7 @@
    "severity": 1,
    "standard": "lh-webmcp",
    "chapter": 10,
-   "test": "Count of registered tools; warn above 40 (Lighthouse threshold)",
+   "test": "Count of registered tools across both API surfaces, deduplicated by name; warn above 40 (Lighthouse threshold)",
    "roles": "dev,pm",
    "iia": null,
    "lh": null,
@@ -1691,7 +1691,7 @@
    "severity": 1,
    "standard": "book",
    "chapter": 10,
-   "test": "Description length 20-500 chars, starts with a verb, names inputs; duplicates flagged",
+   "test": "Description (top-level on document.modelContext, naturalLanguageProperties.description on window.toolManager) length 20-500 chars, starts with a verb; duplicates flagged; missing naturalLanguageProperties flagged",
    "roles": "dev,pm",
    "iia": null,
    "lh": null,
@@ -1702,11 +1702,11 @@
   {
    "id": "webmcp.annotations",
    "layer": "webmcp",
-   "title": "Tools carry readOnlyHint / untrustedContentHint annotations",
+   "title": "Tools carry effect annotations (readOnlyHint, or effectHint under naturalLanguageProperties)",
    "severity": 1,
    "standard": "webmcp",
    "chapter": 10,
-   "test": "Read-only-looking tools (get/search/list/check) marked readOnlyHint; write tools not",
+   "test": "Read-only-looking tools (get/search/list/check) marked read-only in either spelling (annotations.readOnlyHint on document.modelContext, naturalLanguageProperties.annotations.effectHint \"none\" on window.toolManager); write tools not",
    "roles": "dev,security",
    "iia": null,
    "lh": null,
@@ -1717,11 +1717,11 @@
   {
    "id": "webmcp.origin-trial",
    "layer": "webmcp",
-   "title": "WebMCP origin-trial token (for Chrome) if WebMCP is used",
+   "title": "WebMCP origin-trial token (Google Chrome and Microsoft Edge) if WebMCP is used",
    "severity": 1,
    "standard": "webmcp",
    "chapter": 9,
-   "test": "meta http-equiv=origin-trial or Origin-Trial header; informational",
+   "test": "meta http-equiv=origin-trial or Origin-Trial header for the current document.modelContext surface; informational, with the window.toolManager migration note",
    "roles": "dev",
    "iia": null,
    "lh": null,

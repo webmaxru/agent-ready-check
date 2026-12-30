@@ -84,7 +84,7 @@ export function mcpSignals(ctx) {
 }
 
 const MCP_LEGACY_PROTOCOL = '2025-11-25';
-const CLIENT_INFO = { name: 'is-ai-native', version: '0.2.0' };
+const CLIENT_INFO = { name: 'is-ai-native', version: '0.3.0' };
 /** The 2026-07-28 per-request envelope (book chapter 8: no handshake, _meta on every request). */
 export const mcpMeta = (v = MCP_PROTOCOL) => ({ 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': {}, 'io.modelcontextprotocol/clientInfo': CLIENT_INFO });
 
@@ -224,7 +224,7 @@ export function webmcpSignals(ctx) {
     const doc = await ctx.dom();
     const forms = [...doc.querySelectorAll('form[toolname]')].map((f) => ({ name: f.getAttribute('toolname'), description: f.getAttribute('tooldescription') || '', source: 'declarative', annotations: {}, autosubmit: f.hasAttribute('toolautosubmit'), method: (f.getAttribute('method') || 'get').toLowerCase() }));
     const inline = [...doc.querySelectorAll('script:not([src])')].map((s) => s.textContent || '').join('\n');
-    const imperativeHint = /modelContext/.test(inline) && /registerTool\s*\(/.test(inline);
+    const imperativeHint = (/modelContext/.test(inline) || /toolManager/.test(inline)) && /registerTool\s*\(/.test(inline);
     const b = await ctx.browserData();
     const browserTools = b?.ok && Array.isArray(b.webmcp?.tools) ? b.webmcp.tools : null;
     const tools = browserTools ? browserTools : forms;

@@ -3,7 +3,7 @@ import { SafeFetcher, VERSION, DEFAULT_UA } from './fetcher.mjs';
 import { ScanContext } from './context.mjs';
 import { CHECKS, LAYERS, catalog } from '../checks/index.mjs';
 import { commerceSignals } from './discover.mjs';
-import { effectiveWeight, layerScores, overallScore, iiaCompat, lighthouseView, roleView } from './score.mjs';
+import { effectiveWeight, layerScores, overallScore, scoreCap, iiaCompat, lighthouseView, roleView } from './score.mjs';
 
 export { VERSION };
 
@@ -72,7 +72,8 @@ export async function scan(input, o) {
     duration_ms: Date.now() - started,
     mode: { runtime: o.runtime || 'node', browser: !!browserData, browser_error: browserData?.error || null },
     requests: fetcher.count,
-    score: overallScore(layers),
+    score: overallScore(layers, results),
+    score_cap: scoreCap(results),
     layers,
     compat: { isitagentready: iiaCompat(results, commerce.isCommerce), lighthouse_agentic: lighthouseView(results) },
     commerce,

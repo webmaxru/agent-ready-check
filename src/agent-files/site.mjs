@@ -9,7 +9,9 @@ export const SITE = {
   description: 'Checks how ready a website is for AI agents: 113 checks across 13 layers, from the accessibility tree and robots.txt to MCP, WebMCP, agent discovery and commerce, with evidence, a fix and a fix prompt for every finding.',
   repo: 'https://github.com/vibeprogrammer/agent-ready-check',
   issues: 'https://github.com/vibeprogrammer/agent-ready-check/issues',
-  demos: 'https://github.com/webmaxru/agent-ready-web-demos',
+  // The book demos repo is not public (it 404s for anonymous visitors), so nothing public links to it.
+  // Set this back to its URL when the repo is public; every surface below renders the link only when set.
+  demos: null,
   book: 'The Agent-Ready Web',
   author: 'Maxim Salnikov',
   license: 'MIT',

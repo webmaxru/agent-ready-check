@@ -134,3 +134,17 @@ test('the Azure handler renders the cookieless PostHog bootstrap from the build-
   assert.match(body, /cookieless_mode: 'always'/);
   assert.match((await handle(rewritten('/'))).headers.get('content-security-policy'), /connect-src 'self' https:\/\/eu\.i\.posthog\.com/);
 });
+
+test('a self-scan on Azure answers its own MCP probe in-process instead of looping back (was HTTP 500)', async () => {
+  const handle = createAzureHandler({ BASE_URL: 'https://example.com', SCAN_TIMEOUT_MS: '4000' }, { store: memoryStore(), resolve: async () => ['93.184.216.34'] });
+  const res = await handle(new Request('https://example.com/api/scan', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'https://example.com' }),
+  }));
+  assert.equal(res.status, 200);
+  const report = await res.json();
+  const endpoint = report.checks.find((c) => c.id === 'mcp.endpoint');
+  assert.equal(endpoint.status, 'pass', endpoint.message);
+  assert.equal(report.checks.find((c) => c.id === 'mcp.tools-list').status, 'pass');
+  assert.equal(report.score_cap, null);
+});

@@ -13,7 +13,7 @@ This page is the click-by-click setup. The architecture, the decisions and the c
 
 | # | Step | Where | Time | Cost |
 |---|---|---|---|---|
-| 0 | Decide where the repository lives (transfer to `webmaxru` or not) | GitHub | 5 min | free |
+| 0 | Repository home: transferred to `webmaxru` (done) | GitHub | — | free |
 | 1 | Create the Azure resources and the GitHub sign-in (one Cloud Shell run) | Azure portal, Cloud Shell | 15 min | about 0 USD/month (see DEPLOY.md) |
 | 2 | Add the repository variables | GitHub | 5 min | free |
 | 3 | First deploy, then make the runner image public | GitHub | 10 min (mostly waiting) | free |
@@ -26,28 +26,14 @@ Then every release is: merge a PR that bumps the version, and publish a release 
 
 ---
 
-## Step 0. Decide where the repository lives
+## Step 0. Repository home (done)
 
-The repository is `github.com/vibeprogrammer/agent-ready-check`. Both trust relationships set up below name the repository owner and name:
+The repository is `github.com/webmaxru/agent-ready-check` (transferred from `vibeprogrammer`; GitHub redirects the old web and git URLs, so existing links keep working). Run every step below with `webmaxru/agent-ready-check`. Both trust relationships set up below name the repository owner and name:
 
 - the Azure federated credential's subject is `repo:OWNER/REPO:environment:production`;
 - the npm trusted publisher is configured with the GitHub user, the repository and the workflow file name.
 
-**Recommendation: transfer the repository to `webmaxru` first, then do steps 1 to 7.** It sits with your other projects, the npm package's provenance will point at your account, and you avoid redoing the two trust bindings later. GitHub redirects the old web and git URLs after a transfer, so existing links keep working.
-
-### If you transfer (recommended)
-
-1. Signed in as the current owner, open the repository > **Settings** > **General**, scroll to **Danger Zone** > **Transfer**.
-2. New owner: `webmaxru`. Type the repository name to confirm, click **I understand, transfer this repository**.
-3. As `webmaxru`, accept the transfer from the e-mail GitHub sends (a transfer to a personal account needs the recipient's acceptance).
-4. Run every step below with `webmaxru/agent-ready-check`.
-5. Afterwards, update the links that name the old owner (the footer link, the crawler user agent's contact URL, `package.json` and the README). That is one small PR; Tab can make it. The npm workflow already sets `repository.url` to the current repository at publish time, because npm checks that it matches the provenance.
-
-What moves with the repository: code, issues, PRs, releases, Actions workflows, variables and environments. What does not: the container image in GitHub Container Registry, which belongs to the account that pushed it. After a transfer the deploy workflow pushes a new image under `ghcr.io/webmaxru/...` automatically; make that one public (step 3) and delete the old one if you like.
-
-### If you keep it under the current account
-
-Run every step with `vibeprogrammer/agent-ready-check`. If you transfer later, redo step 1 (re-run the script with the new `--github-repo`; it adds a second federated credential), the trusted publisher in step 6c (delete and re-add it with the new owner), and the image visibility in step 3.
+If the repository ever moves again, redo step 1 (re-run the script with the new `--github-repo`; it adds a second federated credential), the trusted publisher in step 6c (delete and re-add it with the new owner), and the image visibility in step 3. The container image in GitHub Container Registry does not move with a transfer: the deploy workflow pushes a new image under the new owner's `ghcr.io/...` automatically; make that one public (step 3).
 
 ---
 

@@ -1,11 +1,12 @@
 // Links from reports to the book and its demos. One place to change the URL pattern.
-// Until the book's public site (planned at agent-ready-web.salnikov.no) is live, chapters link to the public demos repo
-// (MIT, by Maxim Salnikov): the chapter's folder under chapters/ where one exists, else its Nordlys Cabins layer.
+// The demos repo is not public (anonymous visitors get a 404), so BOOK.demos stays null and chapters are
+// named without a link until either the repo is public or the book's web edition
+// (planned at agent-ready-web.salnikov.no) is live; then set demos/site and the links return.
 
 export const BOOK = {
   title: 'The Agent-Ready Web',
   author: 'Maxim Salnikov',
-  demos: 'https://github.com/webmaxru/agent-ready-web-demos',
+  demos: null, // 'https://github.com/webmaxru/agent-ready-web-demos' once that repo is public
   site: null, // set to 'https://agent-ready-web.salnikov.no' once the web edition is live
 };
 
@@ -45,7 +46,7 @@ export const CHAPTER_TITLES = {
   20: 'Evolving with the standards',
 };
 
-const TREE = `${BOOK.demos}/tree/main`;
+const TREE = BOOK.demos ? `${BOOK.demos}/tree/main` : null;
 const CHAPTER_DIRS = {
   2: 'chapters/02-your-first-agent-ready-page', 3: 'chapters/03-how-agents-see-a-page', 4: 'nordlys-cabins/layers/04-crawler-controls',
   5: 'nordlys-cabins/layers/05-structured-data', 6: 'nordlys-cabins/layers/06-agent-content', 7: 'nordlys-cabins/layers/07-public-api',
@@ -56,10 +57,11 @@ const CHAPTER_DIRS = {
   20: 'chapters/20-evolving-with-the-standards',
 };
 
-/** URL for book chapter n (the web edition when BOOK.site is set, else the demos folder for that chapter). */
+/** URL for book chapter n, or null when neither the web edition nor a public demos repo exists to link to. */
 export function chapterLink(n) {
   const k = Number(n);
   if (BOOK.site && k >= 1 && k <= 20) return `${BOOK.site}/chapters/${String(k).padStart(2, '0')}/`;
+  if (!TREE) return null;
   return CHAPTER_DIRS[k] ? `${TREE}/${CHAPTER_DIRS[k]}` : BOOK.demos;
 }
 

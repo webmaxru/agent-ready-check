@@ -385,6 +385,6 @@ export function quests(report, { limit = 5 } = {}) {
   // The projection runs the core scorer (with its per-layer rounding) on the report with the top three fixed together.
   const picked = new Set(top.slice(0, 3).map((q) => q.id));
   const fixed = checks.map((x) => (picked.has(x.id) ? { ...x, status: 'pass' } : x));
-  const projected = overallScore(layerScores(layers, fixed));
+  const projected = overallScore(layerScores(layers, fixed), fixed);
   return { raw: Math.round(base * 10) / 10, quests: top, fixable: out.length, top3_gain: Math.round(sum * 10) / 10, projected_score: Math.min(100, projected) };
 }

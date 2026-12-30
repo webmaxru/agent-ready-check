@@ -64,7 +64,7 @@ ${jsonLd(base, { name: full, description, path })}
 ${body}
 </main>
 <footer class="site">
-<p>${esc(SITE.name)} ${esc(SITE.version)}, MIT licensed. Based on the book <cite>${esc(SITE.book)}</cite> by ${esc(SITE.author)} and its <a href="${SITE.demos}">demos</a>. <a href="/privacy">Privacy</a>. <a href="/llms.txt">llms.txt</a>.</p>
+<p>${esc(SITE.name)} ${esc(SITE.version)}, MIT licensed. Based on the book <cite>${esc(SITE.book)}</cite> by ${esc(SITE.author)}${SITE.demos ? ` and its <a href="${esc(SITE.demos)}">demos</a>` : ' and its demos'}. <a href="/privacy">Privacy</a>. <a href="/llms.txt">llms.txt</a>.</p>
 <p>Also by ${esc(SITE.author)}: <a href="${esc(RELATED.webmcpBook.site)}"><cite>${esc(RELATED.webmcpBook.title)}</cite></a>, the WebMCP book (free online; <a href="${esc(RELATED.webmcpBook.gumroad)}">PDF and EPUB on Gumroad</a>), and <a href="${esc(RELATED.skills.url)}">${esc(RELATED.skills.name)}</a>, agent skills for AI-native development.</p>
 </footer>
 </body>

@@ -1,6 +1,9 @@
 // Browser collector (Node only): open one page in headless Chromium and gather what the browser-only checks read.
 // Contract: shared SPEC "browserData". playwright-core + the cached Chromium (CHROMIUM_PATH overrides), launched with
-// --enable-features=WebMCPTesting so document.modelContext exists (Chromium 150+; probed on 156.0.8078.4, 3 Nov 2026).
+// --enable-features=WebMCPTesting so WebMCP exists (Chromium 150+; probed on 156.0.8078.4, 3 Nov 2026).
+// WebMCP is one evolving spec: probe both the current origin-trial surface (document.modelContext.getTools())
+// and the specified surface (window.toolManager, discovered via new ToolSource(window).tools, invoked with
+// tool.execute()), then merge by tool name so a transition page is not double-counted.
 // Axe rule list and the runAxe approach adapted from agent-ready-web-demos (MIT), chapters/03-how-agents-see-a-page.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -222,6 +225,38 @@ function pageProbe({ maxItems }) {
 }
 
 /**
+ * Merge tools seen on the two surfaces of the one evolving WebMCP spec, by name.
+ * Current: document.modelContext.getTools(). Specified: ToolSource(window).tools (window.toolManager
+ * registrations). A tool visible on both keeps the specified entry's fields and records both in `apis`;
+ * `api` is the primary surface, `naturalLanguageProperties` is false for a specified tool the browser
+ * agent cannot see, and `hasExecute` records the specified tool.execute() consumer method.
+ */
+export function mergeWebmcpTools(current = [], specified = []) {
+  const byName = new Map();
+  const add = (t, api) => {
+    if (!t || !t.name) return;
+    const prev = byName.get(t.name);
+    const apis = [...new Set([...(prev?.apis || []), api])];
+    const base = api === 'toolManager' || !prev ? t : prev;
+    byName.set(t.name, {
+      name: t.name,
+      title: base.title ?? prev?.title ?? null,
+      description: base.description ?? prev?.description ?? null,
+      inputSchema: base.inputSchema ?? prev?.inputSchema ?? null,
+      outputSchema: base.outputSchema ?? prev?.outputSchema ?? null,
+      annotations: base.annotations ?? prev?.annotations ?? null,
+      api: apis.includes('toolManager') ? 'toolManager' : 'modelContext',
+      apis,
+      naturalLanguageProperties: api === 'toolManager' ? (t.naturalLanguageProperties ?? null) : (prev?.naturalLanguageProperties ?? null),
+      hasExecute: !!(t.hasExecute || prev?.hasExecute),
+    });
+  };
+  for (const t of current) add(t, 'modelContext');
+  for (const t of specified) add(t, 'toolManager');
+  return [...byName.values()];
+}
+
+/**
  * Open `url` in headless Chromium and collect browserData (shared SPEC contract).
  * Never throws: failures come back as { ok: false, error }.
  * @param {string} url
@@ -269,25 +304,56 @@ export async function collectBrowser(url, { allowPrivate = false, timeoutMs = 30
     const navigationMs = Date.now() - navStart;
     if (!resp && !/^(data|about):/.test(url)) throw new Error('navigation returned no response');
 
-    // WebMCP: wait up to ~3 s for registrations, during the CLS settle window.
+    // WebMCP: wait up to ~3 s for registrations, during the CLS settle window. Probe both surfaces of
+    // the one evolving spec: current document.modelContext.getTools() and specified ToolSource(window).tools.
     const settle = Math.max(0, Math.min(settleMs, remaining() - 6000));
-    const webmcp = await page.evaluate(async (ms) => {
+    const rawWebmcp = await page.evaluate(async (ms) => {
       const mc = document.modelContext || navigator.modelContext;
-      if (!mc || typeof mc.getTools !== 'function') {
-        await new Promise((r) => setTimeout(r, ms));
-        return { supported: !!mc, legacy: !document.modelContext && !!navigator.modelContext, tools: [], error: mc ? 'getTools() is not available' : null };
-      }
-      const end = Date.now() + ms;
-      let tools = [];
-      let error = null;
-      while (Date.now() < end) {
-        try { tools = await mc.getTools(); } catch (e) { error = String(e?.message || e); }
-        await new Promise((r) => setTimeout(r, 250));
-      }
-      try { tools = await mc.getTools(); } catch (e) { error = String(e?.message || e); }
+      const surfaces = { modelContext: !!mc, toolManager: !!window.toolManager, toolSource: typeof window.ToolSource === 'function' };
+      let source = null;
+      const errors = {};
+      if (surfaces.toolSource) { try { source = new window.ToolSource(window); } catch (e) { errors.toolSource = String(e?.message || e); } }
       const plain = (v) => { try { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); } catch { return null; } };
-      return { supported: true, legacy: !document.modelContext, tools: [...tools].map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: plain(t.inputSchema), outputSchema: plain(t.outputSchema), annotations: plain(t.annotations) })), error };
+      const read = async () => {
+        let current = [];
+        if (mc && typeof mc.getTools === 'function') {
+          try { current = [...await mc.getTools()].map((t) => ({ name: t.name, title: t.title ?? null, description: t.description ?? null, inputSchema: plain(t.inputSchema) ?? null, outputSchema: plain(t.outputSchema) ?? null, annotations: plain(t.annotations) ?? null, hasExecute: typeof t.execute === 'function' })); }
+          catch (e) { errors.modelContext = String(e?.message || e); }
+        } else if (mc) errors.modelContext = 'getTools() is not available';
+        let specified = [];
+        if (source) {
+          try {
+            specified = [...(source.tools || [])].map((t) => ({
+              name: t.name, title: t.title ?? null, description: t.description ?? null,
+              inputSchema: plain(t.inputSchema) ?? null, outputSchema: plain(t.outputSchema) ?? null,
+              annotations: plain(t.annotations) ?? null,
+              // Only tools with naturalLanguageProperties are exposed to the browser agent; the rest
+              // report null description/schemas and are invocable only via tool.execute().
+              naturalLanguageProperties: t.description != null,
+              hasExecute: typeof t.execute === 'function',
+            }));
+          } catch (e) { errors.toolSource = String(e?.message || e); }
+        }
+        return { current, specified };
+      };
+      let { current, specified } = await read();
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        await new Promise((r) => setTimeout(r, 250));
+        ({ current, specified } = await read());
+      }
+      return {
+        supported: surfaces.modelContext || surfaces.toolManager,
+        legacy: !document.modelContext && !!navigator.modelContext,
+        surfaces, current, specified, errors,
+        error: errors.modelContext || errors.toolSource || null,
+      };
     }, settle);
+    const webmcp = {
+      supported: rawWebmcp.supported, legacy: rawWebmcp.legacy, surfaces: rawWebmcp.surfaces,
+      tools: mergeWebmcpTools(rawWebmcp.current, rawWebmcp.specified),
+      error: rawWebmcp.error, errors: rawWebmcp.errors,
+    };
 
     const probe = await page.evaluate(pageProbe, { maxItems });
     const declared = new Set(probe.declared);

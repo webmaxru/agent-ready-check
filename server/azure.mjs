@@ -51,7 +51,7 @@ async function remoteBrowser(url, env, timeoutMs) {
 
 /**
  * @param {Record<string,string|undefined>} env  process.env in Azure
- * @param {{store?:object}} [o]  tests inject a store
+ * @param {{store?:object, resolve?:Function}} [o]  tests inject a store and a DNS resolver
  * @returns {(request: Request) => Promise<Response>}
  */
 export function createAzureHandler(env = {}, o = {}) {
@@ -62,16 +62,38 @@ export function createAzureHandler(env = {}, o = {}) {
   const rateLimit = memoryRateLimiter({ limit: Number(env.RATE_LIMIT || 10), windowSeconds: Number(env.RATE_WINDOW || 600) });
   const scanTimeoutMs = Number(env.SCAN_TIMEOUT_MS || 30_000);
   const runnerOn = !!(env.BROWSER_RUNNER_URL && env.RUNNER_TOKEN);
-  const app = createApp({
+  // A scan of this service must not loop back through the public Static Web Apps front door: from inside
+  // the managed function that loopback POST to /mcp answered HTTP 500, so the checker failed its own
+  // advertised MCP endpoint while external clients were fine. Like the Worker entry, requests to our own
+  // host are dispatched in-process to the same app; every other host goes over the network. The public
+  // edge is still exercised by the deploy smoke test (infra/check_site.py) and the post-deploy self-scan
+  // from CI, which run outside Azure.
+  let selfHost = null;
+  try { selfHost = env.BASE_URL ? new URL(env.BASE_URL).host : null; } catch { selfHost = null; }
+  let app = null;
+  const selfTransport = async (o) => {
+    if (!app || !selfHost || o.url.host !== selfHost) return transport(o);
+    const t0 = Date.now();
+    const headers = { ...o.headers };
+    delete headers['accept-encoding']; // in-process answers are plain bytes, never a gzip stream
+    const res = await app.fetch(new Request(o.url.href, { method: o.method, headers, body: o.body, redirect: 'manual' }));
+    const hdrs = {}; res.headers.forEach((v, k) => { hdrs[k] = v; });
+    delete hdrs['content-encoding'];
+    let body = new Uint8Array(o.method === 'HEAD' || !res.body ? 0 : await res.arrayBuffer());
+    const truncated = body.byteLength > o.maxBytes; if (truncated) body = body.subarray(0, o.maxBytes);
+    return { status: res.status, headers: hdrs, body, truncated, ttfb: Date.now() - t0 };
+  };
+  app = createApp({
     scan: (url, { browser } = {}) => coreScan(url, {
-      transport, resolve, runtime: 'azure',
+      transport: selfTransport, resolve: o.resolve || resolve, runtime: 'azure',
       browserData: browser && runnerOn ? remoteBrowser(url, env, scanTimeoutMs + 5_000) : null,
       fetcherOptions: { scanTimeoutMs },
     }),
-    store, rateLimit, browserAvailable: runnerOn, resolve, baseUrl: env.BASE_URL || undefined, posthogKey: env.POSTHOG_KEY || '', posthogHost: env.POSTHOG_HOST || '', runtime: 'azure', leagueAdminToken: env.LEAGUE_ADMIN_TOKEN || '', leagueRemovalUrl: env.LEAGUE_REMOVAL_URL || undefined, posthogLog: posthogLogs.emit,
+    store, rateLimit, browserAvailable: runnerOn, resolve: o.resolve || resolve, baseUrl: env.BASE_URL || undefined, posthogKey: env.POSTHOG_KEY || '', posthogHost: env.POSTHOG_HOST || '', runtime: 'azure', leagueAdminToken: env.LEAGUE_ADMIN_TOKEN || '', leagueRemovalUrl: env.LEAGUE_REMOVAL_URL || undefined, posthogLog: posthogLogs.emit,
   });
   return async (request) => {
     const url = originalUrl(request.url, request.headers);
+    if (!selfHost) { try { selfHost = new URL(url).host; } catch { /* keep null */ } }
     const init = { method: request.method, headers: request.headers, redirect: 'manual' };
     if (!['GET', 'HEAD'].includes(request.method) && request.body) { init.body = request.body; init.duplex = 'half'; }
     return app.fetch(new Request(url, init));
