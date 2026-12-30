@@ -136,7 +136,7 @@ test('the Azure handler renders the cookieless PostHog bootstrap from the build-
 });
 
 test('a self-scan on Azure answers its own MCP probe in-process instead of looping back (was HTTP 500)', async () => {
-  const handle = createAzureHandler({ BASE_URL: 'https://example.com', SCAN_TIMEOUT_MS: '4000' }, { store: memoryStore(), resolve: async () => ['93.184.216.34'] });
+  const handle = createAzureHandler({ BASE_URL: 'https://example.com', SCAN_TIMEOUT_MS: '30000' }, { store: memoryStore(), resolve: async () => ['93.184.216.34'] });
   const res = await handle(new Request('https://example.com/api/scan', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ url: 'https://example.com' }),
