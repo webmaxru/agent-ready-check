@@ -81,7 +81,7 @@ export function llmsTxt(base) {
     `- [Privacy](${b}/privacy.md): what is stored (reports for 30 days) and what is not.`,
     `- [Terms of use](${b}/terms.md): fair use of the free scanner and its API.`,
     `- [Source code](${SITE.repo}): MIT licensed; self-host on Node, Docker, Azure Static Web Apps with Azure Functions, or a Cloudflare Worker.`,
-    `- [Book demos](${SITE.demos}): the Nordlys Cabins demo site, agent-ready layer by layer, by ${SITE.author}.`,
+    ...(SITE.demos ? [`- [Book demos](${SITE.demos}): the Nordlys Cabins demo site, agent-ready layer by layer, by ${SITE.author}.`] : []),
     `- [${RELATED.webmcpBook.title}](${RELATED.webmcpBook.site}): ${RELATED.webmcpBook.subtitle}, by ${SITE.author}; the WebMCP layer in book form, free to read online. PDF and EPUB on Gumroad: ${RELATED.webmcpBook.gumroad}`,
     `- [${RELATED.skills.name}](${RELATED.skills.url}): plugin marketplace of agent skills for AI-native development, by ${SITE.author}.`,
     '',

@@ -1,15 +1,15 @@
 {
   "name": "agent-ready-check",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Check how agent-ready a website is: 113 checks across 13 layers from The Agent-Ready Web, with evidence, fixes, an isitagentready-compatible level and a Lighthouse Agentic view. JSON API, MCP server, WebMCP, CLI.",
   "type": "module",
   "license": "MIT",
   "author": "Maxim Salnikov",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vibeprogrammer/agent-ready-check.git"
+    "url": "git+https://github.com/webmaxru/agent-ready-check.git"
   },
-  "homepage": "https://github.com/vibeprogrammer/agent-ready-check#readme",
+  "homepage": "https://github.com/webmaxru/agent-ready-check#readme",
   "keywords": [
     "agent-ready",
     "ai-native",
@@ -73,7 +73,7 @@
     "globals": "^15.0.0"
   },
   "bugs": {
-    "url": "https://github.com/vibeprogrammer/agent-ready-check/issues"
+    "url": "https://github.com/webmaxru/agent-ready-check/issues"
   },
   "publishConfig": {
     "access": "public",

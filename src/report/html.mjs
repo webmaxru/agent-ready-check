@@ -96,7 +96,7 @@ ${body}
 <div class="wrap">
 <div>
 <p class="fname">${esc(SITE.name)} ${esc(SITE.version)}</p>
-<p>MIT licensed. The checks and fixes come from the book <cite>${esc(BOOK.title)}</cite> by ${esc(BOOK.author)} and its <a href="${esc(BOOK.demos)}">demos</a>. Not affiliated with Cloudflare or Google.</p>
+<p>MIT licensed. The checks and fixes come from the book <cite>${esc(BOOK.title)}</cite> by ${esc(BOOK.author)} and its ${BOOK.demos ? `<a href="${esc(BOOK.demos)}">demos</a>` : 'demos'}. Not affiliated with Cloudflare or Google.</p>
 </div>
 <ul aria-label="More">
 <li><a href="/docs">API, MCP and CLI</a></li>
@@ -200,7 +200,7 @@ function findingHtml(c, report, filter) {
 <summary><span class="sumline">${statusBadge(c.status)} <span class="title">${esc(c.title)}</span></span><span class="msg">${esc(c.message || '')}</span></summary>
 <div class="body">
 <p class="meta"><code>${esc(c.id)}</code> · ${stdBadge(c.standard)} · weight ${esc(c.weight)}${c.heuristic ? ' · <span class="heur" title="The threshold is this checker\'s own judgement, not a standard\'s.">heuristic</span>' : ''}</p>
-${c.why ? `<p><strong>Why it matters:</strong> ${esc(c.why)} <a href="${esc(chapterLink(c.chapter))}">${esc(chapterLabel(c.chapter))}</a>.</p>` : `<p><a href="${esc(chapterLink(c.chapter))}">${esc(chapterLabel(c.chapter))}</a></p>`}
+${c.why ? `<p><strong>Why it matters:</strong> ${esc(c.why)} ${chapterLink(c.chapter) ? `<a href="${esc(chapterLink(c.chapter))}">${esc(chapterLabel(c.chapter))}</a>` : esc(chapterLabel(c.chapter))}.</p>` : `<p>${chapterLink(c.chapter) ? `<a href="${esc(chapterLink(c.chapter))}">${esc(chapterLabel(c.chapter))}</a>` : esc(chapterLabel(c.chapter))}</p>`}
 ${compat}${lh}
 ${fix.length ? `<div class="fix${actionable ? ' todo' : ''}"><h4>How to fix it</h4>${fix.join('\n')}</div>` : ''}
 ${ex.length ? `<div class="evidence"><h4>Evidence</h4><ul>${ex.map(exchangeLine).join('')}</ul></div>` : ''}
@@ -306,7 +306,7 @@ export function renderReportHtml(report, { baseUrl = '', reportId, filter, brows
     const cs = (byLayer.get(l.id) || []).sort((a, b) => (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) || ((b.weight || 0) - (a.weight || 0)));
     if (!cs.length) return '';
     const sc = l.applicable ? l.score : null;
-    const chapters = String(l.chapters || '').split(',').filter(Boolean).map((n) => `<a href="${esc(chapterLink(n))}">${esc(chapterLabel(n.trim()))}</a>`).join(', ');
+    const chapters = String(l.chapters || '').split(',').filter(Boolean).map((n) => chapterLink(n) ? `<a href="${esc(chapterLink(n))}">${esc(chapterLabel(n.trim()))}</a>` : esc(chapterLabel(n.trim()))).join(', ');
     return `<section class="layersec" id="layer-${esc(l.id)}" aria-labelledby="lh-${esc(l.id)}">
 <header><h3 id="lh-${esc(l.id)}">${esc(l.name)}</h3><span class="mini band-${band(sc)}" aria-hidden="true">${blocks(10, sc == null ? 0 : Math.round(sc / 10))}</span><span class="lscore">${sc == null ? 'n/a' : `${esc(sc)}/100`}</span></header>
 <p class="small">${esc(l.summary || '')}. Book: ${chapters}.</p>
@@ -345,6 +345,7 @@ ${L.badge ? `<p class="badge"><img src="${esc(L.badge)}" alt="AI-Native badge fo
 <div class="score band-${band(score)}" role="img" aria-label="AI-Native score ${score == null ? 'not available' : `${score} out of 100`}"><span class="num">${score == null ? '–' : score}</span><span class="of">/100</span></div>
 <div class="meter band-${band(score)}" aria-hidden="true">${blocks(20, score == null ? 0 : Math.round(score / 5))}</div>
 <p class="grade">${esc(grade(report.score))}</p>
+${report.score_cap ? `<p class="small"><strong>Score capped at ${esc(report.score_cap.cap)}:</strong> ${esc(report.score_cap.reason)}</p>` : ''}
 <ul class="tally" aria-label="Check results">${tally}</ul>
 <p class="small">${esc(counts.neutral)} not applicable · ${esc(counts.skipped)} skipped · ${esc(counts.info)} info${counts.error ? ` · ${esc(counts.error)} errors` : ''}. The score weighs each layer by importance and each check by severity and standard maturity. <a href="/checks">How scoring works</a>.</p>
 </div>
@@ -440,7 +441,7 @@ ${ladder(null)}
 </section>
 <section aria-labelledby="book-h">
 <h2 id="book-h" class="sh">Where the checks come from</h2>
-<p>The checks, thresholds and fixes come from <cite>${esc(BOOK.title)}</cite> by ${esc(BOOK.author)} and its tested demos at <a href="${esc(BOOK.demos)}">github.com/webmaxru/agent-ready-web-demos</a> (MIT). Standards and their status were last read on ${esc(SITE.updated?.checks || '')}.</p>
+<p>The checks, thresholds and fixes come from <cite>${esc(BOOK.title)}</cite> by ${esc(BOOK.author)} and its tested demos${BOOK.demos ? ` at <a href="${esc(BOOK.demos)}">${esc(BOOK.demos.replace(/^https:\/\//, ''))}</a> (MIT)` : ''}. Standards and their status were last read on ${esc(SITE.updated?.checks || '')}.</p>
 </section>
 <section aria-labelledby="deeper-h">
 <h2 id="deeper-h" class="sh">Go deeper</h2>

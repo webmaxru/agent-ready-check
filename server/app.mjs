@@ -147,7 +147,12 @@ export function createApp(o) {
   const app = new Hono();
   // gzip/deflate for text responses of 1 KB or more on Node (event streams excluded by the middleware). On Workers
   // the runtime compresses on the wire when Content-Encoding is set (server/worker.mjs), so the app must not.
-  if (runtime === 'node' || runtime === 'azure') app.use('*', compress());
+  // /mcp is never compressed: JSON-RPC answers are small, and a gzip stream through the Azure Static Web
+  // Apps function proxy is one more way for the advertised endpoint to fail its own self-scan.
+  if (runtime === 'node' || runtime === 'azure') {
+    const gzip = compress();
+    app.use('*', async (c, next) => (new URL(c.req.url).pathname === '/mcp' ? next() : gzip(c, next)));
+  }
   const cache = new Map(); // key -> { report, at }
   const inflight = new Map(); // key -> promise
   let selfScans = 0;

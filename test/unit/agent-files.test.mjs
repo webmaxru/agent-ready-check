@@ -47,6 +47,7 @@ test('llms.txt follows the llmstxt.org shape: H1, blockquote, H2 sections, Markd
   assert.ok(/\[[^\]]+\]\(https?:\/\/[^)]+\)/.test(t));
   assert.ok(t.length >= 50);
   assert.ok(!/<html/i.test(t));
+  assert.ok(!t.includes('agent-ready-web-demos'), 'llms.txt must not link the non-public demos repo (404)');
   const full = files.llmsFullTxt(BASE);
   assert.ok(full.length > t.length * 3);
   assert.ok(full.includes('`crawl.robots-txt`') && full.includes('`mcp.server-card`'), 'llms-full lists the checks');
