@@ -152,6 +152,11 @@ npm run build:azure      # dist/azure/web + api/dist (Azure Static Web Apps)
 
 Checks, fixes and the running example come from **"The Agent-Ready Web"** by **Maxim Salnikov** and its demos ([webmaxru/agent-ready-web-demos](https://github.com/webmaxru/agent-ready-web-demos), MIT). isitagentready is Cloudflare's checker; this project re-implements its published rules for comparison and is not affiliated with Cloudflare or Google.
 
+## Related, by the same author
+
+- **[*Tools, Not Clicks: Building Agent-Ready Websites with WebMCP*](https://webmcp.salnikov.no)** by Maxim Salnikov — the WebMCP layer in book form, free to read online; PDF and EPUB on [Gumroad](https://salnikov.gumroad.com/l/tools-not-clicks). The site cross-promotes it in the footer, on the home page, and on reports whose findings include WebMCP checks (fix prompts cite the free edition only).
+- **[ai-native-dev](https://github.com/webmaxru/ai-native-dev)** — a plugin marketplace of agent skills for AI-native development, linked from the footer and from reports with agent-skills findings.
+
 ## License
 
 MIT, Copyright (c) 2026 Maxim Salnikov. See [LICENSE](LICENSE).

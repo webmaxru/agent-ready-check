@@ -124,3 +124,33 @@ test('links and assets', () => {
   assert.match(ASSETS['/assets/app.css'].body, /url\(\/assets\/fonts\/silkscreen-700\.woff2\)/);
   assert.doesNotMatch(ASSETS['/assets/app.css'].body, /https?:\/\//, 'no external URLs in the stylesheet');
 });
+
+test('cross-promotion: home and footer link the WebMCP book and agent skills, with no prices', () => {
+  const out = renderHomeHtml({ baseUrl: 'https://check.example' });
+  for (const u of ['https://webmcp.salnikov.no', 'https://salnikov.gumroad.com/l/tools-not-clicks', 'https://github.com/webmaxru/ai-native-dev']) {
+    assert.ok(out.includes(u), `home missing ${u}`);
+  }
+  assert.ok(out.includes('Go deeper'));
+  assert.doesNotMatch(out, /\$\d/, 'no prices on the site');
+});
+
+test('cross-promotion: report band and fix prompts only when findings make them relevant', async () => {
+  const report = await evilReport();
+  for (const c of report.checks) if (c.id.startsWith('webmcp.') || c.id.startsWith('discovery.agent-skills')) c.status = 'pass';
+  let out = renderReportHtml(report, { baseUrl: 'https://check.example', reportId: 'r1' });
+  assert.ok(!out.includes('Go deeper on these findings'), 'no band without relevant findings');
+  assert.ok(out.includes('https://webmcp.salnikov.no'), 'footer still links the book');
+  report.checks.find((c) => c.id === 'webmcp.tools').status = 'fail';
+  report.checks.find((c) => c.id === 'discovery.agent-skills').status = 'warn';
+  out = renderReportHtml(report, { baseUrl: 'https://check.example', reportId: 'r1' });
+  assert.ok(out.includes('Go deeper on these findings'));
+  assert.ok(out.includes('https://salnikov.gumroad.com/l/tools-not-clicks'));
+  assert.ok(out.includes('https://github.com/webmaxru/ai-native-dev'));
+  const p = renderFixPrompts(report, { baseUrl: 'https://check.example' });
+  assert.ok(p.includes('## Resources'));
+  assert.ok(p.includes('https://webmcp.salnikov.no'));
+  assert.ok(p.includes('https://github.com/webmaxru/ai-native-dev'));
+  assert.ok(!p.includes('gumroad'), 'no store link in prompts pasted into coding agents');
+  const agent = renderReportMarkdown(report, { format: 'agent' });
+  assert.ok(agent.includes('https://webmcp.salnikov.no') && !agent.includes('gumroad'));
+});

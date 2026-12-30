@@ -6,6 +6,7 @@ import { SITE, MCP_PROTOCOLS, MCP_CARD_TYPE, SKILL_NAME, trimBase, hostOfBase } 
 import { AI_CRAWLERS } from './crawlers.mjs';
 import { skillMd } from './skill.mjs';
 import { openapi } from './openapi.mjs';
+import { RELATED } from '../report/links.mjs';
 
 export { SITE, MCP_PROTOCOLS, MCP_CARD_TYPE, LINKSET_TYPE, SKILL_NAME } from './site.mjs';
 export { skillMd, openapi };
@@ -81,6 +82,8 @@ export function llmsTxt(base) {
     `- [Terms of use](${b}/terms.md): fair use of the free scanner and its API.`,
     `- [Source code](${SITE.repo}): MIT licensed; self-host on Node, Docker, Azure Static Web Apps with Azure Functions, or a Cloudflare Worker.`,
     `- [Book demos](${SITE.demos}): the Nordlys Cabins demo site, agent-ready layer by layer, by ${SITE.author}.`,
+    `- [${RELATED.webmcpBook.title}](${RELATED.webmcpBook.site}): ${RELATED.webmcpBook.subtitle}, by ${SITE.author}; the WebMCP layer in book form, free to read online. PDF and EPUB on Gumroad: ${RELATED.webmcpBook.gumroad}`,
+    `- [${RELATED.skills.name}](${RELATED.skills.url}): plugin marketplace of agent skills for AI-native development, by ${SITE.author}.`,
     '',
   ].join('\n');
 }
@@ -183,6 +186,11 @@ A badge shows the latest stored report for the host. It never starts a scan.
 - Agent Skills index: ${b}/.well-known/agent-skills/index.json
 - ARD manifest: ${b}/.well-known/ard.json
 - security.txt: ${b}/.well-known/security.txt
+
+## Related, by the same author
+
+- *${RELATED.webmcpBook.title}: ${RELATED.webmcpBook.subtitle}* — free online at ${RELATED.webmcpBook.site}; PDF and EPUB on Gumroad at ${RELATED.webmcpBook.gumroad}
+- ${RELATED.skills.name}, a plugin marketplace of agent skills for AI-native development: ${RELATED.skills.url}
 `;
 }
 
@@ -261,6 +269,8 @@ ${catalog.layers.map((L) => `- **${L.name}** (${catalog.checks.filter((c) => c.l
 - [Privacy](${b}/privacy.md)
 - [Terms of use](${b}/terms.md)
 - [Source code (MIT)](${SITE.repo})
+- [${RELATED.webmcpBook.title}](${RELATED.webmcpBook.site}): the WebMCP book by ${SITE.author}, free online; PDF and EPUB on Gumroad (${RELATED.webmcpBook.gumroad})
+- [${RELATED.skills.name}](${RELATED.skills.url}): agent skills for AI-native development
 `;
 }
 

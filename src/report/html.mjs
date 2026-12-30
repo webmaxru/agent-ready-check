@@ -12,7 +12,7 @@
 // Every string that comes from a scanned site (messages, evidence, headers, bodies, details) is escaped with esc();
 // only http(s) URLs become links (safeHref).
 import { esc, safeHref, STATUS_LABEL, STATUS_ORDER, MATURITY_LABEL, ROLE_NAMES, grade, hostOf, fmtMs } from './util.mjs';
-import { chapterLink, chapterLabel, reportLinks, BOOK } from './links.mjs';
+import { chapterLink, chapterLabel, reportLinks, BOOK, RELATED } from './links.mjs';
 import { renderFixPrompts } from './markdown.mjs';
 import { badgeWidth } from './badge.mjs';
 import { SITE } from '../agent-files/site.mjs';
@@ -103,6 +103,8 @@ ${body}
 <li><a href="/llms.txt">llms.txt</a></li>
 <li><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></li>
 <li><a href="${esc(SITE.repo)}">Source code</a></li>
+<li><a href="${esc(RELATED.webmcpBook.site)}"><cite>${esc(RELATED.webmcpBook.title)}</cite> — the WebMCP book</a></li>
+<li><a href="${esc(RELATED.skills.url)}">Agent skills (${esc(RELATED.skills.name)})</a></li>
 </ul>
 </div>
 </footer>
@@ -326,6 +328,14 @@ ${L.html ? `<p>Report link, kept 30 days: <a href="${esc(L.html)}">${esc(L.html)
 ${L.badge ? `<p class="badge"><img src="${esc(L.badge)}" alt="AI-Native badge for ${esc(host)}" width="${badgeWidth({ score: report.score, level: iia?.level })}" height="20"></p>${copyBlock('Badge Markdown', `[![AI-Native score](${L.badge})](${L.html || L.rescan || L.badge})`)}` : ''}
 <p>Also as ${L.json ? `<a href="${esc(L.json)}">JSON</a>, ` : ''}${L.markdown ? `<a href="${esc(L.markdown)}">Markdown</a>, ` : ''}${L.prompts ? `<a href="${esc(L.prompts)}">fix prompts</a>` : ''}.</p></section>` : '';
 
+  // Cross-promotion only where the findings make it relevant: WebMCP findings -> the WebMCP book,
+  // agent-skills findings -> the skills marketplace. Nothing on a report with neither.
+  const todoChecks = (report.checks || []).filter((c) => c.status === 'fail' || c.status === 'warn');
+  const deeperParts = [];
+  if (todoChecks.some((c) => String(c.id).startsWith('webmcp.'))) deeperParts.push(`<p>Fixing the WebMCP findings above? <cite>${esc(RELATED.webmcpBook.title)}: ${esc(RELATED.webmcpBook.subtitle)}</cite> by ${esc(BOOK.author)} covers in-page tools in depth. <a href="${esc(RELATED.webmcpBook.site)}">Read it free online</a>, or <a href="${esc(RELATED.webmcpBook.gumroad)}">get the PDF and EPUB on Gumroad</a>.</p>`);
+  if (todoChecks.some((c) => String(c.id).startsWith('discovery.agent-skills'))) deeperParts.push(`<p>Publishing agent skills? <a href="${esc(RELATED.skills.url)}">${esc(RELATED.skills.name)}</a> is ${esc(BOOK.author)}'s plugin marketplace of agent skills for AI-native development — a working example of the discovery files this report checks for.</p>`);
+  const deeper = deeperParts.length ? `<section class="band deeper" aria-labelledby="deeper-h"><h2 id="deeper-h" class="sh">Go deeper on these findings</h2>${deeperParts.join('\n')}</section>` : '';
+
   const body = `${scanForm({ value: host, browserAvailable, id: 'rescan', compact: true })}
 <section class="rhead" aria-labelledby="sum-h">
 <div class="console">
@@ -357,6 +367,7 @@ ${filterForm(report, f, keep)}
 ${layerSections}
 <details class="allprompts" id="all-fix-prompts"><summary>All fix prompts as one Markdown prompt</summary><pre id="all-prompts-text"><code>${esc(prompts)}</code></pre></details>
 </section>
+${deeper}
 ${requestsAppendix(report)}
 ${share}
 <p class="live" id="live" role="status" aria-live="polite"></p>`;
@@ -430,6 +441,21 @@ ${ladder(null)}
 <section aria-labelledby="book-h">
 <h2 id="book-h" class="sh">Where the checks come from</h2>
 <p>The checks, thresholds and fixes come from <cite>${esc(BOOK.title)}</cite> by ${esc(BOOK.author)} and its tested demos at <a href="${esc(BOOK.demos)}">github.com/webmaxru/agent-ready-web-demos</a> (MIT). Standards and their status were last read on ${esc(SITE.updated?.checks || '')}.</p>
+</section>
+<section aria-labelledby="deeper-h">
+<h2 id="deeper-h" class="sh">Go deeper</h2>
+<div class="twocol">
+<div>
+<h3><cite>${esc(RELATED.webmcpBook.title)}</cite></h3>
+<p>${esc(RELATED.webmcpBook.subtitle)}, by ${esc(BOOK.author)}: how to give browser agents real tools on your pages instead of making them click. The layer this checker calls WebMCP, in book form.</p>
+<p><a href="${esc(RELATED.webmcpBook.site)}">Read it free online</a> · <a href="${esc(RELATED.webmcpBook.gumroad)}">PDF and EPUB on Gumroad</a></p>
+</div>
+<div>
+<h3>Agent skills</h3>
+<p><a href="${esc(RELATED.skills.url)}">${esc(RELATED.skills.name)}</a> is a plugin marketplace of agent skills for AI-native development, by the same author — installable skills your coding agent can use while it fixes what a scan finds.</p>
+<p><a href="${esc(RELATED.skills.url)}">github.com/webmaxru/ai-native-dev</a></p>
+</div>
+</div>
 </section>`;
   return shell({
     base: b, path: '/', title: SITE.name, description: SITE.description, body,

@@ -1,9 +1,19 @@
 // Markdown renderings of a report: the full report, and one prompt with every fix for coding agents.
 import { mdText, mdFence, STATUS_LABEL, STATUS_ORDER, MATURITY_LABEL, hostOf } from './util.mjs';
-import { chapterLink, chapterLabel, reportLinks, BOOK } from './links.mjs';
+import { chapterLink, chapterLabel, reportLinks, BOOK, RELATED } from './links.mjs';
 
 const sortChecks = (a, b) => (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) || ((b.weight || 0) - (a.weight || 0));
 const todoOf = (report) => (report.checks || []).filter((c) => c.status === 'fail' || c.status === 'warn').sort(sortChecks);
+
+// One resources note, only when the to-do list actually contains WebMCP or agent-skills findings.
+// Deliberately the free book site and the skills repo, never the Gumroad store: fix prompts are
+// pasted into coding agents, and a sales link there would be spam.
+function resourceLines(todo) {
+  const lines = [];
+  if (todo.some((c) => String(c.id).startsWith('webmcp.'))) lines.push(`- WebMCP in depth: *${RELATED.webmcpBook.title}: ${RELATED.webmcpBook.subtitle}* by ${BOOK.author}, free online at ${RELATED.webmcpBook.site}`);
+  if (todo.some((c) => String(c.id).startsWith('discovery.agent-skills'))) lines.push(`- Agent skills to learn from and install: ${RELATED.skills.url} (${RELATED.skills.name}, a plugin marketplace of agent skills for AI-native development)`);
+  return lines;
+}
 
 /**
  * Markdown report. With { format: 'agent' } only the to-do list with fixes (compact, for agents).
@@ -32,6 +42,8 @@ export function renderReportMarkdown(report, { baseUrl = '', reportId, format = 
       if (c.fix?.hint) out.push(`  Hint: ${mdText(c.fix.hint)}`);
     }
     if (!todoOf(report).length) out.push('Nothing to fix: no failing or warning checks.');
+    const res = resourceLines(todoOf(report));
+    if (res.length) out.push('', '## Resources', '', ...res);
     out.push('');
     return out.join('\n');
   }
@@ -65,7 +77,7 @@ export function renderReportMarkdown(report, { baseUrl = '', reportId, format = 
     out.push('');
   }
   if (L.badge) out.push('## Badge', '', mdFence(`[![AI-Native score](${L.badge})](${L.html || L.rescan})`, 'markdown'), '');
-  out.push(`---`, `Checks and fixes are based on the book *${BOOK.title}* by ${BOOK.author} and its demos (${BOOK.demos}).`, '');
+  out.push(`---`, `Checks and fixes are based on the book *${BOOK.title}* by ${BOOK.author} and its demos (${BOOK.demos}).`, `For WebMCP in depth, see *${RELATED.webmcpBook.title}* (${RELATED.webmcpBook.site}; PDF and EPUB on Gumroad: ${RELATED.webmcpBook.gumroad}). Agent skills: ${RELATED.skills.url}.`, '');
   return out.join('\n');
 }
 
@@ -86,6 +98,8 @@ export function renderFixPrompts(report, { baseUrl = '', reportId } = {}) {
     const std = c.standard || {};
     if (std.url) out.push(`Reference: ${std.url} (${mdText(std.status || '')}) and ${chapterLink(c.chapter)}`, '');
   });
+  const res = resourceLines(todo);
+  if (res.length) out.push('## Resources', '', ...res, '');
   if (L.rescan) out.push(`When done, re-scan: ${L.rescan}`, '');
   return out.join('\n');
 }

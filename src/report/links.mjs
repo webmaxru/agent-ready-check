@@ -9,6 +9,19 @@ export const BOOK = {
   site: null, // set to 'https://agent-ready-web.salnikov.no' once the web edition is live
 };
 
+// Related work by the same author, cross-promoted where it is relevant (footer, home, reports
+// with WebMCP / agent-skills findings, fix prompts, llms.txt). No prices anywhere on this site:
+// the Gumroad link is for people who want the PDF/EPUB, the free web edition is the main link.
+export const RELATED = {
+  webmcpBook: {
+    title: 'Tools, Not Clicks',
+    subtitle: 'Building Agent-Ready Websites with WebMCP',
+    site: 'https://webmcp.salnikov.no',
+    gumroad: 'https://salnikov.gumroad.com/l/tools-not-clicks',
+  },
+  skills: { name: 'ai-native-dev', url: 'https://github.com/webmaxru/ai-native-dev' },
+};
+
 export const CHAPTER_TITLES = {
   1: 'The agent-ready web',
   2: 'Your first agent-ready page',
